@@ -6,6 +6,130 @@ This package provides php client for Parapos API.
 
 > Upgrading a major version? See [UPGRADE.md](UPGRADE.md).
 
+## What 5.0 is
+
+5.0 speaks the Parapos v2 merchant API. 4.x speaks v1 and stays for applications on v1: see
+[UPGRADE.md](UPGRADE.md#upgrading-from-40-to-50).
+
+- **The card never passes through your server.** The customer's browser sends it to the Parapos vault and your
+  server only sees a token.
+- **Every 3D payment is 3D Secure**: the bank only checks the cardholder and nothing is charged until `provision`,
+  which the bundled return route calls for you.
+- **Money is a decimal string** (`'1899.00'`), never a float.
+
+## Configuration
+
+```php
+// config/parapos.php
+'apiUrl' => env('PARAPOS_API_URL'),        // without the version; test and live share it, the key decides
+'apiKey' => env('PARAPOS_API_KEY'),
+'secretKey' => env('PARAPOS_SECRET_KEY'),
+'webhookSecret' => env('PARAPOS_WEBHOOK_SECRET'), // whsec_…, from the dashboard
+```
+
+The package registers two routes. Exclude both from CSRF protection, and set the second as your webhook address
+in the dashboard:
+
+| Route | Who posts to it |
+|---|---|
+| `POST parapos/response/{hash}/{tenant?}` | the customer's browser, coming back from 3D Secure |
+| `POST parapos/webhook` | Parapos, on every change of a payment |
+
+## A payment, step by step
+
+```php
+use MedyaT\Parapos\Exceptions\ParaposException;
+use MedyaT\Parapos\Parapos;
+
+$parapos = app(Parapos::class);
+
+// 1. The customer typed the card's first 8 digits: ask what the card may pay with.
+//    This saves a row in `payments` and answers the installments on offer and a ticket.
+$service = $parapos->payment()->addPayment(client_ip: $request->ip(), amount: '1899.00', request_code: 'ORDER-99');
+$init = $service->init(bin: '45438800');
+$payment = $service->payment;
+// $init['installments'] => [['installment' => 3, 'monthly_amount' => '650.00', 'total_amount' => '1950.00', 'ratio' => '2.69'], …]
+// $init['ticket']       => for step 2
+```
+
+```js
+// 2. In the browser: send the card to the vault with the ticket. Your server never sees it.
+const response = await fetch(VAULT_URL + '/v1/tokens', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ticket },
+  body: JSON.stringify({ card: { number, exp_month, exp_year, cvv, holder_name } }),
+})
+const { token, last4 } = await response.json() // token is temp_…: post it and last4 to your server
+```
+
+```php
+// 3. Pay with the token and the chosen installment's total_amount; send the browser to the bank.
+$result = $parapos->payment()->forPayment($payment)->pay(card_token: $token, last4: $last4, installment: 3, amount: '1950.00');
+
+return redirect()->away($result['next_action']['url']);
+
+// 4. The customer comes back to parapos/response/{hash}. The package checks the hash of the post, calls
+//    provision, saves the status and renders the result page (config('parapos.view')), which posts
+//    { type: 'paymentResponse', id, hash, result_code: 'OK' | 'FAIL', result_message } to the parent window.
+```
+
+Later, on a payment row of yours:
+
+```php
+$service = $parapos->payment()->forPayment($payment);
+
+$service->postAuth();                       // capture a pre-authorisation (addPayment(is_pre_auth: true))
+$service->postAuth(amount: '80.00');        // or less than was reserved
+$service->cancel();                         // void, on the day of the payment
+$service->refund(amount: '25.50');          // from the day after
+$service->approvePool($sellerIds);          // marketplace: release a held payment to sellers
+$service->undoApprovePool($sellerIds);
+$service->checkStatus();                    // ask Parapos where the payment stands, and save it
+
+$sellerId = $parapos->seller()->create([...]);   // marketplace sellers; pay(sellers: [...]) names them
+$parapos->seller()->update($sellerId, ['email' => '…']);
+```
+
+## Statuses
+
+`payments.status` is an integer with the numbers Parapos itself uses (`MedyaT\Parapos\Contracts\PaymentStatus`):
+
+| | | |
+|---|---|---|
+| 1 | `PAYMENT_PENDING` | started, the customer is at the bank's page or has not paid yet |
+| 2 | `PAYMENT_FAILURE` | 3D Secure failed or the bank refused |
+| 3 | `PAYMENT_SUCCESS` | charged |
+| 4 | `PAYMENT_PROVISION_PENDING` | 3D Secure passed, not charged yet |
+| 5 | `PAYMENT_POST_AUTH_PENDING` | a pre-authorisation holds the amount; `postAuth()` captures it |
+| 6 | `PAYMENT_EXPIRED` | the customer never came back |
+| 7 | `PAYMENT_TIMEOUT` | nobody answered a charge: the outcome is unknown |
+
+**Never charge a `PAYMENT_TIMEOUT` payment again.** Parapos asks the bank and settles it; the webhook then saves
+the result, and `checkStatus()` asks on demand.
+
+## Errors
+
+An error answer is thrown as a `ParaposException`. Branch on `name`, never on the message:
+
+```php
+try {
+    $service->refund(amount: '25.50');
+} catch (ParaposException $e) {
+    $e->name;     // 'not_suitable_for_refund'; '' when the status says it all (404, a 422 validation error, 500)
+    $e->status;   // the HTTP status; 0 when nobody answered
+    $e->problem;  // the whole body: 'errors' (field => failed rules), 'payment_status', 'provider_error_code', …
+    $e->getMessage(); // a sentence in config('parapos.language'), for a log
+}
+```
+
+| Status | What to do |
+|---|---|
+| 402 | the bank refused: ask for another card |
+| 409 | the payment's own state forbids the call |
+| 422 | fix the request |
+| 502 | the provider answered something unusable; the call may be sent again |
+| 504, 0 | the outcome is unknown: do not charge again |
+
 ## Using your own payment model
 
 Point `config('parapos.model')` at your own Eloquent model (e.g. a uuid-keyed, tenant-aware one). It must `use MedyaT\Parapos\Concerns\InteractsWithParaposPayment` and `implement MedyaT\Parapos\Contracts\PaymentStatus`:
@@ -45,8 +169,8 @@ $parapos = new Parapos([
 `model`, `response_url`, `tenant` and `appUrl` each fall back to `config('parapos.*')` (and
 `config('app.url')`) when omitted, so an application with a single profile needs no changes.
 
-The 3D callback needs a matching route. Extend `HandleResponseAction`, override what differs, and
-register it wherever you like:
+The return from 3D Secure needs a matching route. Extend `HandleResponseAction`, override what differs
+(`parapos()` for the profile whose keys check the hash and call provision), and register it wherever you like:
 
 ```php
 class LandlordParaposResponseController extends \MedyaT\Parapos\Http\HandleResponseAction
@@ -55,12 +179,18 @@ class LandlordParaposResponseController extends \MedyaT\Parapos\Http\HandleRespo
     {
         return \App\Models\Landlord\LandlordCardPayment::class;
     }
+
+    protected function parapos(): \MedyaT\Parapos\Parapos
+    {
+        return app('parapos.landlord'); // however your application builds that profile
+    }
 }
 
 Route::post('landlord/parapos/response/{hash}', LandlordParaposResponseController::class);
 ```
 
-Set `'register_routes' => false` if you would rather register every callback route yourself.
+Set `'register_routes' => false` if you would rather register every route yourself. A second profile's webhook is
+`HandleWebhookAction`, extended the same way.
 
 🧹 Keep a modern codebase with **Pint**:
 ```bash

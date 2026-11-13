@@ -10,7 +10,8 @@ final class MoneyRule implements ValidationRule
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
 
-        if ((is_string($value) || is_numeric($value)) && $this->isMoney((string) $value)) {
+        // a string only: Parapos refuses a JSON number, which is where float rounding gets in
+        if (is_string($value) && $this->isMoney($value)) {
             return;
         }
 

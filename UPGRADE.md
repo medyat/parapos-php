@@ -1,5 +1,51 @@
 # Upgrade Guide
 
+## Upgrading from 4.0 to 5.0
+
+5.0 is for applications moving to Parapos v2. An application that stays on v1 stays on 4.x: 5.0 cannot talk to v1.
+It is a new integration more than an upgrade; the README walks through it. What changes in your code:
+
+| 4.x | 5.0 |
+|---|---|
+| `addCard(...)`, card number on your server | The browser sends the card to the vault; you pass `card_token` and `last4` to `pay()` |
+| `card()->bin()`, `card()->installment()` | `payment()->addPayment(...)->init(bin: ...)`: one call, 8 digits |
+| `pay3dInit()` | `pay(...)`, which answers `next_action.url` |
+| `pay3dComplete()` | `provision()`; the bundled return route calls it, so most applications delete their own call |
+| `pay3dPostAuth()` | `postAuth()` |
+| `checkStatus()` returning `status`, `result_code` | `checkStatus()` returning the payment as Parapos has it, and saving `status` |
+| `pos()->getRatios()` | removed: the rates of a card come with `init()` |
+| `addDealerAmount(dealer_id, ...)` | `pay(sellers: [['seller_id' => ..., 'amount' => ..., 'commission_amount' => ...]])` |
+| `auto_complete` | removed: every 3D payment is 3D Secure and ends with `provision` |
+| `float` amounts | decimal strings: `'1899.00'` |
+| a generic `\Exception` on a failed call | `ParaposException` with `name`, `status`, `problem` |
+| `isTest`, `isMarketplace` config | removed: the API key decides test or live; `apiUrl` is required; `webhookSecret` is new |
+
+### The payments table
+
+- `parapos_code` is now `parapos_id` and holds the payment's id at Parapos (a UUID). `auto_complete` and `name` are gone.
+- **Statuses are renumbered** to the numbers Parapos uses, and the constants renamed:
+
+| 4.x | 5.0 |
+|---|---|
+| `PAYMENT_SUCCESS` 0 | `PAYMENT_SUCCESS` 3 |
+| `PAYMENT_PENDING` 1 | `PAYMENT_PENDING` 1 |
+| `PAYMENT_FAIL` 2 | `PAYMENT_FAILURE` 2 |
+| `PAYMENT_PRE_AUTHORIZED` 3 | `PAYMENT_POST_AUTH_PENDING` 5 |
+| `PAYMENT_COMPLETE_PENDING` 7 | `PAYMENT_PROVISION_PENDING` 4 |
+| `PAYMENT_PRE_AUTH_CANCELLED` 4, `..._CANCEL_FAILED` 5, `..._CANCEL_ABANDONED` 6 | removed; a cancel answers `refund_status` |
+| | new: `PAYMENT_EXPIRED` 6, `PAYMENT_TIMEOUT` 7 |
+
+The package's migration creates the 5.0 table; it does **not** convert a 4.x table or its rows. An application
+with 4.x payments renames the column and rewrites the status numbers itself, in this order so no number is
+overwritten twice: 7 → 4, 3 → 5, 0 → 3. An application that owns its table (`load_migrations: false`) makes the
+same changes in its own migration.
+
+### Your own return page and middlewares
+
+`config('parapos.view')`, `response_middlewares` and a class extending `HandleResponseAction` keep working. A
+response middleware now runs after the payment was charged, and `$request` holds Parapos's post (`payment_id`,
+`tracking_id`, `payment_status`, `hash`) instead of `result_code` and `result_message`.
+
 ## Upgrading from 3.0 to 4.0
 
 Nothing to do for most apps. Answer these four questions.

@@ -23,11 +23,20 @@ return [
      */
     'register_routes' => true,
 
-    'isTest' => false,
+    /*
+     * Where Parapos answers, without the version: the package adds /v1. Test and live
+     * payments share it; the API key decides which they are.
+     */
+    'apiUrl' => '',
     'apiKey' => '',
     'secretKey' => '',
+
+    /*
+     * The `whsec_…` secret the dashboard shows for the webhook. Parapos posts every
+     * change of a payment to `parapos/webhook`; without the secret each one is refused.
+     */
+    'webhookSecret' => '',
     'language' => 'tr',
-    'isMarketplace' => false,
     'response_middlewares' => [
         \MedyaT\Parapos\Middlewares\VerifyResponseMiddleware::class,
     ],

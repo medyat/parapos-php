@@ -8,7 +8,7 @@ it('can create payment', function () {
 
     $payment = new \MedyaT\Parapos\Models\Payment;
 
-    $payment->parapos_code = 'ok';
+    $payment->parapos_id = 'ok';
 
     expect($payment->response_hash)->toBeNull();
 

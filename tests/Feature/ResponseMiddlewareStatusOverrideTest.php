@@ -1,22 +1,19 @@
 <?php
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use MedyaT\Parapos\Middlewares\VerifyResponseMiddlewareInterface;
-use Illuminate\Database\Eloquent\Model;
 use MedyaT\Parapos\Models\Payment;
 
 /**
- * Middleware that simulates an issuer decline at capture: 3DS authentication
- * succeeded (route already set PAYMENT_SUCCESS / PAYMENT_PRE_AUTHORIZED from
- * the inbound result_code=OK), but the explicit pay3dComplete / post_auth call
- * inside the middleware reveals the issuer refused the transaction, so the
- * middleware downgrades the status to PAYMENT_FAIL.
+ * A host's own check after the return route has charged the payment: it may still mark the payment failed
+ * (stock ran out, the order was cancelled meanwhile), and the page the customer sees must say what was saved.
  */
 class DowngradeToFailMiddleware implements VerifyResponseMiddlewareInterface
 {
     public function __invoke(Request $request, Model $payment)
     {
-        $payment->status = Payment::PAYMENT_FAIL;
+        $payment->status = Payment::PAYMENT_FAILURE;
     }
 }
 
@@ -24,7 +21,7 @@ class DowngradeToFailWithMessageMiddleware implements VerifyResponseMiddlewareIn
 {
     public function __invoke(Request $request, Model $payment)
     {
-        $payment->status = Payment::PAYMENT_FAIL;
+        $payment->status = Payment::PAYMENT_FAILURE;
         $payment->result_message = 'Kart Sahibine Açık Olmayan İşlem';
     }
 }
@@ -39,148 +36,45 @@ beforeEach(function () {
     app()->make('router')->middlewareGroup('parapos-middleware', config('parapos.route_middlewares'));
 });
 
-it('emits result_code=FAIL to the view when a response middleware downgrades a SUCCESS to FAIL', function () {
+/** The customer returns with 3D Secure passed, and the provision call the route makes answers $provision */
+function returnAfterProvision(array $middlewares, array $provision, array $attributes = []): array
+{
+    config()->set('parapos.response_middlewares', $middlewares);
+    fakeParapos([$provision]);
+    $payment = pendingPayment($attributes);
 
-    config()->set('parapos.response_middlewares', [DowngradeToFailMiddleware::class]);
+    return [test()->post('/parapos/response/'.$payment->response_hash, returnPost($payment, 'PROVISION_PENDING'))->assertOk(), $payment->refresh()];
+}
 
-    $payment = new Payment;
-    $payment->response_hash = 'downgrade-success-hash';
-    $payment->status = Payment::PAYMENT_PENDING;
-    $payment->save();
+it('shows FAIL when a response middleware downgrades a charged payment', function (string $charged) {
 
-    $response = $this->post('/parapos/response/'.$payment->response_hash, [
-        'result_code' => 'OK',
-        'result_message' => 'Success',
-    ])->assertOk();
+    [$response, $payment] = returnAfterProvision([DowngradeToFailMiddleware::class], [200, ['payment_status' => $charged]]);
 
-    $payment->refresh();
-    expect($payment->status)->toBe(Payment::PAYMENT_FAIL);
+    expect($payment->status)->toBe(Payment::PAYMENT_FAILURE);
 
-    // The view is what gets postMessage'd to the parent window. It MUST reflect
-    // the final payment status, not the stale inbound 3DS-auth result_code.
+    // the page is what gets postMessage'd to the parent window: it must say what was saved
     $response->assertSee("'result_code': 'FAIL'", false);
     $response->assertDontSee("'result_code': 'OK'", false);
-});
 
-it('emits result_code=FAIL to the view when a response middleware downgrades a PRE_AUTHORIZED to FAIL', function () {
+})->with(['SUCCESS', 'POST_AUTH_PENDING']);
 
-    config()->set('parapos.response_middlewares', [DowngradeToFailMiddleware::class]);
+it('shows OK when a response middleware leaves a charged payment as it is', function (string $charged, int $status) {
 
-    $payment = new Payment;
-    $payment->response_hash = 'downgrade-preauth-hash';
-    $payment->status = Payment::PAYMENT_PENDING;
-    $payment->is_pre_auth = 1;
-    $payment->save();
+    [$response, $payment] = returnAfterProvision([NoopResponseMiddleware::class], [200, ['payment_status' => $charged]]);
 
-    $response = $this->post('/parapos/response/'.$payment->response_hash, [
-        'result_code' => 'OK',
-        'result_message' => 'Success',
-    ])->assertOk();
-
-    $payment->refresh();
-    expect($payment->status)->toBe(Payment::PAYMENT_FAIL);
-
-    $response->assertSee("'result_code': 'FAIL'", false);
-    $response->assertDontSee("'result_code': 'OK'", false);
-});
-
-it('still emits result_code=OK when a response middleware leaves SUCCESS intact', function () {
-
-    config()->set('parapos.response_middlewares', [NoopResponseMiddleware::class]);
-
-    $payment = new Payment;
-    $payment->response_hash = 'noop-success-hash';
-    $payment->status = Payment::PAYMENT_PENDING;
-    $payment->save();
-
-    $response = $this->post('/parapos/response/'.$payment->response_hash, [
-        'result_code' => 'OK',
-        'result_message' => 'Success',
-    ])->assertOk();
-
-    $payment->refresh();
-    expect($payment->status)->toBe(Payment::PAYMENT_SUCCESS);
-
+    expect($payment->status)->toBe($status);
     $response->assertSee("'result_code': 'OK'", false);
-});
 
-it('still emits result_code=OK when a response middleware leaves PRE_AUTHORIZED intact', function () {
+})->with([['SUCCESS', Payment::PAYMENT_SUCCESS], ['POST_AUTH_PENDING', Payment::PAYMENT_POST_AUTH_PENDING]]);
 
-    config()->set('parapos.response_middlewares', [NoopResponseMiddleware::class]);
+it('shows the message a response middleware sets', function () {
 
-    $payment = new Payment;
-    $payment->response_hash = 'noop-preauth-hash';
-    $payment->status = Payment::PAYMENT_PENDING;
-    $payment->is_pre_auth = 1;
-    $payment->save();
+    [$response, $payment] = returnAfterProvision([DowngradeToFailWithMessageMiddleware::class], [200, ['payment_status' => 'SUCCESS']]);
 
-    $response = $this->post('/parapos/response/'.$payment->response_hash, [
-        'result_code' => 'OK',
-        'result_message' => 'Success',
-    ])->assertOk();
-
-    $payment->refresh();
-    expect($payment->status)->toBe(Payment::PAYMENT_PRE_AUTHORIZED);
-
-    $response->assertSee("'result_code': 'OK'", false);
-});
-
-it('emits the middleware-supplied result_message when a response middleware sets one', function () {
-
-    config()->set('parapos.response_middlewares', [DowngradeToFailWithMessageMiddleware::class]);
-
-    $payment = new Payment;
-    $payment->response_hash = 'downgrade-with-message-hash';
-    $payment->status = Payment::PAYMENT_PENDING;
-    $payment->save();
-
-    $response = $this->post('/parapos/response/'.$payment->response_hash, [
-        'result_code' => 'OK',
-        'result_message' => 'Success', // stale inbound 3DS-auth message — must be overridden
-    ])->assertOk();
-
-    $payment->refresh();
-    expect($payment->status)->toBe(Payment::PAYMENT_FAIL);
-    expect($payment->result_message)->toBe('Kart Sahibine Açık Olmayan İşlem');
+    expect($payment->status)->toBe(Payment::PAYMENT_FAILURE)
+        ->and($payment->result_message)->toBe('Kart Sahibine Açık Olmayan İşlem');
 
     $response->assertSee("'result_code': 'FAIL'", false);
     $response->assertSee("'result_message': 'Kart Sahibine Açık Olmayan İşlem'", false);
-    $response->assertDontSee("'result_message': 'Success'", false);
-});
 
-it('falls back to the inbound result_message when no middleware sets one', function () {
-
-    config()->set('parapos.response_middlewares', [NoopResponseMiddleware::class]);
-
-    $payment = new Payment;
-    $payment->response_hash = 'inbound-message-fallback-hash';
-    $payment->status = Payment::PAYMENT_PENDING;
-    $payment->save();
-
-    $response = $this->post('/parapos/response/'.$payment->response_hash, [
-        'result_code' => 'OK',
-        'result_message' => 'Authorized at issuer',
-    ])->assertOk();
-
-    $response->assertSee("'result_message': 'Authorized at issuer'", false);
-});
-
-it('still emits result_code=FAIL on an inbound failure with no response middlewares', function () {
-
-    config()->set('parapos.response_middlewares', []);
-
-    $payment = new Payment;
-    $payment->response_hash = 'inbound-fail-hash';
-    $payment->status = Payment::PAYMENT_PENDING;
-    $payment->save();
-
-    $response = $this->post('/parapos/response/'.$payment->response_hash, [
-        'result_code' => 'FAIL',
-        'result_message' => 'Issuer decline',
-    ])->assertOk();
-
-    $payment->refresh();
-    expect($payment->status)->toBe(Payment::PAYMENT_FAIL);
-
-    $response->assertSee("'result_code': 'FAIL'", false);
 });

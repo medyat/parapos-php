@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('payments', function (Blueprint $table) {
             $table->id();
-            $table->string('parapos_code')->nullable();
+            $table->string('parapos_id', 36)->nullable()->index();
             $table->string('request_code')->nullable();
             $table->string('response_code')->nullable();
             $table->unsignedTinyInteger('status')->default(1);
@@ -27,10 +27,8 @@ return new class extends Migration
             $table->string('bank_code', 100)->nullable();
             $table->tinyInteger('is_foreign_card')->default(0);
             $table->unsignedTinyInteger('is_pre_auth')->default(0);
-            $table->unsignedTinyInteger('auto_complete')->default(0);
             $table->decimal('ratio')->default(0.00);
             $table->decimal('amount', 11, 2)->unsigned()->default(0.00);
-            $table->string('name', 50)->nullable();
             $table->string('bin', 8)->nullable();
             $table->text('description')->nullable();
             $table->string('result_message', 255)->nullable();

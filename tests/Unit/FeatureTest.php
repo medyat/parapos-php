@@ -6,35 +6,11 @@ use MedyaT\Parapos\Config\HttpResponse;
 use MedyaT\Parapos\Models\Payment;
 use MedyaT\Parapos\Parapos;
 
-it('can generate test api url', function () {
-
-    $parapos = new Parapos;
-
-    expect($parapos->config->isTest)
-        ->toBe(true)
-        ->and($parapos->config->apiUrl)
-        ->toBe('https://test-api.parapos.com');
-
-});
-
-it('can generate production api url', function () {
-
-    $parapos = new Parapos(['isTest' => false]);
-
-    expect($parapos->config->isTest)
-        ->toBe(false)
-        ->and($parapos->config->apiUrl)
-        ->toBe('https://api.parapos.com');
-
-});
-
 it('can generate base api url', function () {
 
     $parapos = new Parapos(['apiUrl' => 'https://bayi.biz']);
 
-    expect($parapos->config->isTest)
-        ->toBe(true)
-        ->and($parapos->config->apiUrl)
+    expect($parapos->config->apiUrl)
         ->toBe('https://bayi.biz');
 
 });
@@ -49,8 +25,6 @@ it('can get service arguments', function () {
 
     expect($service)
         ->toBeInstanceOf(Config::class)
-        ->and($service->isTest)
-        ->toBe(true)
         ->and($service->apiKey)
         ->toBe('api-123')
         ->and($service->secretKey)
@@ -58,7 +32,7 @@ it('can get service arguments', function () {
         ->and($service->language)
         ->toBe('tr')
         ->and($service->apiUrl)
-        ->toBe('https://test-api.parapos.com');
+        ->toBe('');
 
 });
 
@@ -82,21 +56,5 @@ it('can mock http client', function () {
     expect($value)
         ->toBeInstanceOf(HttpResponse::class)
         ->toEqual('test');
-
-});
-
-it('can test service signature', function () {
-
-    $service = new Config([
-        'secretKey' => 'A1',
-    ]);
-
-    $signature = $service->signature('https://api.parapos.com', 'hash');
-
-    expect($signature)
-        ->toBeString()
-        ->toBe(
-            hash_hmac('sha256', 'https://api.parapos.com'.'hash', 'A1')
-        );
 
 });

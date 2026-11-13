@@ -1,10 +1,7 @@
 <?php
 
-use MedyaT\Parapos\Config\Config;
-use MedyaT\Parapos\Config\HttpResponse;
 use MedyaT\Parapos\Models\Payment;
 use MedyaT\Parapos\Parapos;
-use MedyaT\Parapos\Services\CardService;
 use Tests\TestCustomPayment;
 
 /**
@@ -25,7 +22,7 @@ it('writes to the instance model rather than the globally configured one', funct
         'model' => TestCustomPayment::class,
     ]);
 
-    $parapos->payment()->addPayment(client_ip: '127.0.0.1', amount: 10.0);
+    $parapos->payment()->addPayment(client_ip: '127.0.0.1', amount: '10.00');
 
     expect(TestCustomPayment::count())->toBe(1)
         ->and(Payment::count())->toBe(0);
@@ -36,29 +33,10 @@ it('falls back to the globally configured model when the instance names none', f
 
     $parapos = new Parapos(['apiKey' => 'k', 'secretKey' => 's']);
 
-    $parapos->payment()->addPayment(client_ip: '127.0.0.1', amount: 10.0);
+    $parapos->payment()->addPayment(client_ip: '127.0.0.1', amount: '10.00');
 
     expect(Payment::count())->toBe(1)
         ->and(TestCustomPayment::count())->toBe(0);
-
-});
-
-it('writes to the instance model from the card service too', function () {
-
-    $config = new Config(['model' => TestCustomPayment::class]);
-
-    $http = Mockery::mock('\MedyaT\Parapos\Config\Http[call]', [$config]);
-    $http->shouldReceive('call')->andReturnUsing(
-        fn (): HttpResponse => new HttpResponse(
-            payment: TestCustomPayment::firstOrFail(),
-            response: (string) json_encode(['data' => ['bin' => '123456']]),
-        )
-    );
-
-    (new CardService($config, $http))->bin('123456');
-
-    expect(TestCustomPayment::count())->toBe(1)
-        ->and(Payment::count())->toBe(0);
 
 });
 
@@ -67,8 +45,8 @@ it('keeps two profiles apart in one process without touching global config', fun
     $tenant = new Parapos(['apiKey' => 'k', 'secretKey' => 's', 'model' => TestCustomPayment::class]);
     $admin = new Parapos(['apiKey' => 'k', 'secretKey' => 's']);
 
-    $tenant->payment()->addPayment(client_ip: '127.0.0.1', amount: 10.0);
-    $admin->payment()->addPayment(client_ip: '127.0.0.1', amount: 20.0);
+    $tenant->payment()->addPayment(client_ip: '127.0.0.1', amount: '10.00');
+    $admin->payment()->addPayment(client_ip: '127.0.0.1', amount: '20.00');
 
     expect(TestCustomPayment::count())->toBe(1)
         ->and(Payment::count())->toBe(1)

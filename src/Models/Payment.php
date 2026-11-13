@@ -13,19 +13,17 @@ use MedyaT\Parapos\Contracts\PaymentStatus;
  * uuid-keyed / tenant-aware model works just as well.
  *
  * @property int|string $id
- * @property string $parapos_code
+ * @property ?string $parapos_id the payment's id at Parapos (a UUID)
  * @property string $bin
- * @property float $amount
- * @property string $name
+ * @property string $amount
  * @property string $ip
  * @property string $response_hash
  * @property string $currency_code
  * @property string $last_four
  * @property int $installment
- * @property float $ratio
+ * @property string $ratio
  * @property int $status
  * @property int $is_pre_auth
- * @property int $auto_complete
  * @property int|string|null $reference_id
  * @property int|string|null $foreign_id_1
  * @property int|string|null $foreign_id_2

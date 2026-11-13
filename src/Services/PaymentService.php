@@ -5,202 +5,38 @@ declare(strict_types=1);
 namespace MedyaT\Parapos\Services;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Arr;
 use MedyaT\Parapos\Actions\FindOrNewPaymentAction;
 use MedyaT\Parapos\Config\Service;
-use MedyaT\Parapos\DataObjects\CardDataObject;
-use MedyaT\Parapos\DataObjects\DealerAmountDataObject;
-use MedyaT\Parapos\Exceptions\NoCreditCardDefined;
+use MedyaT\Parapos\Contracts\PaymentStatus;
 use MedyaT\Parapos\Exceptions\NoPaymentDefined;
-use MedyaT\Parapos\Middlewares\PaymentPay3dMiddleware;
+use MedyaT\Parapos\Exceptions\ParaposException;
 
+/**
+ * The payment calls of the Parapos merchant API. The card never passes through here: init() answers a ticket, the
+ * customer's browser sends the card to the vault with it, and pay() takes the token the vault gave back.
+ *
+ * Every 3D payment is the 3D Secure model: the bank only checks the cardholder, and provision() charges. The bundled
+ * return route calls provision() itself.
+ *
+ * Money is a decimal string ("1899.00"), never a float.
+ */
 final class PaymentService extends Service
 {
+    /** The calls that charge or capture: no answer from them leaves the outcome unknown */
+    private const CHARGING = ['payment/provision', 'payment/post-auth'];
+
     public Model $payment;
 
-    public CardDataObject $card;
-
-    /** @var DealerAmountDataObject[] */
-    public array $dealer_amounts = [];
-
     /**
-     * Start a 3D payment. Flags compose orthogonally:
-     *   is_pre_auth = false, auto_complete = true  -> legacy 3DPay (verify + charge)
-     *   is_pre_auth = false, auto_complete = false -> 3D Model (verify, then pay3dComplete)
-     *   is_pre_auth = true,  auto_complete = true  -> 3DPay-style pre-auth (verify + hold), then pay3dPostAuth
-     *   is_pre_auth = true,  auto_complete = false -> two-step pre-auth (verify, complete=hold, then post_auth)
-     *
-     * @return array{parapos_code: mixed, url: mixed}
+     * Create the local payment row, or pick up a pending one by its id
      */
-    public function pay3dInit(): array
-    {
-        if (! isset($this->card)) {
-            throw new NoCreditCardDefined;
-        }
-
-        if (! isset($this->payment)) {
-            throw new NoPaymentDefined;
-        }
-
-        return $this->pay3dRequest('pay_3d_init');
-    }
-
-    /**
-     * Complete a 3D-Model payment (auto_complete = false). Charges the card after
-     * the customer has finished 3D verification.
-     *
-     * @return array{result_code: mixed, result_message: mixed}
-     */
-    public function pay3dComplete(): array
-    {
-        if (! isset($this->payment)) {
-            throw new NoPaymentDefined;
-        }
-
-        $params = [
-            'payment_id' => $this->payment->parapos_code,
-        ];
-
-        $result = $this->http->post(payment: $this->payment, uri: 'pay_3d_complete', params: $params)->toArray();
-
-        return [
-            'result_code' => Arr::get($result, 'result_code'),
-            'result_message' => Arr::get($result, 'result_message'),
-        ];
-    }
-
-    /**
-     * @return array{result_code: mixed, result_message: mixed}
-     */
-    public function pay3dPostAuth(): array
-    {
-        if (! isset($this->payment)) {
-            throw new NoPaymentDefined;
-        }
-
-        $params = [
-            'payment_id' => $this->payment->parapos_code,
-        ];
-
-        if (! empty($this->dealer_amounts)) {
-            $params['sub_dealers'] = $this->dealer_amounts;
-        }
-
-        $result = $this->http->post(payment: $this->payment, uri: 'pay_3d_post_auth', params: $params)->toArray();
-
-        return [
-            'result_code' => Arr::get($result, 'result_code'),
-            'result_message' => Arr::get($result, 'result_message'),
-        ];
-    }
-
-    /**
-     * @return array{status: int, result_code: mixed, result_message: mixed}
-     */
-    public function checkStatus(): array
-    {
-        if (! isset($this->payment)) {
-            throw new NoPaymentDefined;
-        }
-
-        $params = [
-            'client_order_id' => $this->payment->request_code ?? $this->payment->response_hash,
-        ];
-
-        $result = $this->http->post(payment: $this->payment, uri: 'payment_status', params: $params)->toArray();
-
-        $status = (int) Arr::get($result, 'data.status');
-
-        $this->payment->status = $status;
-        $this->payment->save();
-
-        return [
-            'status' => $status,
-            'result_code' => Arr::get($result, 'result_code'),
-            'result_message' => Arr::get($result, 'result_message'),
-        ];
-    }
-
-    /**
-     * @return array{parapos_code: mixed, url: mixed}
-     */
-    private function pay3dRequest(string $uri): array
-    {
-        $params = [
-            'card_number' => $this->card->card_number,
-            'name' => $this->card->name,
-            'cvv2' => $this->card->cvv2,
-            'expire_date_month' => $this->card->expire_date_month,
-            'expire_date_year' => $this->card->expire_date_year,
-
-            'installment' => $this->payment->installment,
-            'amount' => $this->payment->amount,
-            'client_ip' => $this->payment->ip,
-            'client_order_id' => $this->payment->request_code ?? $this->payment->response_hash,
-            'success_url' => $this->config->getResponseUrl($this->payment->response_hash),
-            'fail_url' => $this->config->getResponseUrl($this->payment->response_hash),
-            'is_pre_auth' => (int) $this->payment->is_pre_auth,
-            'auto_complete' => (int) $this->payment->auto_complete,
-        ];
-
-        if ($this->config->isMarketplace) {
-            $params = [...$params, 'is_pool_payment' => 1, 'commission_scenario' => 3, 'sub_dealers' => $this->dealer_amounts];
-        }
-
-        $this->middleware(PaymentPay3dMiddleware::class);
-
-        $result = $this->http->post(payment: $this->payment, uri: $uri, params: $params)->toArray();
-
-        return [
-            'parapos_code' => Arr::get($result, 'data.id'),
-            'url' => Arr::get($result, 'data.url'),
-        ];
-    }
-
-    public function addCard(
-        string $card_number,
-        string $name,
-        string $cvv2,
-        string $expire_date_month,
-        string $expire_date_year
-    ): self {
-        $this->card = new CardDataObject(
-            card_number: $card_number,
-            name: $name,
-            cvv2: $cvv2,
-            expire_date_month: $expire_date_month,
-            expire_date_year: $expire_date_year,
-        );
-
-        return $this;
-    }
-
-    public function addDealerAmount(
-        string $dealer_id,
-        float $amount,
-        float $dealer_commission_amount,
-        float $dealer_commission_fixed_amount = 0
-    ): self {
-
-        $this->dealer_amounts[] = new DealerAmountDataObject(
-            dealer_id: $dealer_id,
-            amount: $amount,
-            dealer_commission_amount: $dealer_commission_amount,
-            dealer_commission_fixed_amount: $dealer_commission_fixed_amount,
-        );
-
-        return $this;
-    }
-
     public function addPayment(
         string $client_ip,
-        float $amount,
+        string $amount,
         int|string|null $payment_id = null,
         int|string|null $user_id = null,
         int|string|null $reference_id = null,
         string $currency_code = 'TRY',
-        int $installment = 1,
-        float $ratio = 0,
         int|string|null $foreign_id_1 = null,
         int|string|null $foreign_id_2 = null,
         int|string|null $foreign_id_3 = null,
@@ -208,13 +44,10 @@ final class PaymentService extends Service
         ?string $response_code = null,
         ?string $description = null,
         bool $is_pre_auth = false,
-        bool $auto_complete = false
     ): self {
         $this->payment = (new FindOrNewPaymentAction($this->config->model))($payment_id);
         $this->payment->ip = $client_ip;
         $this->payment->amount = $amount;
-        $this->payment->installment = $installment;
-        $this->payment->ratio = $ratio;
         $this->payment->currency_code = $currency_code;
         $this->payment->user_id = $user_id;
         $this->payment->reference_id = $reference_id;
@@ -225,9 +58,235 @@ final class PaymentService extends Service
         $this->payment->response_code = $response_code;
         $this->payment->description = $description;
         $this->payment->is_pre_auth = $is_pre_auth ? 1 : 0;
-        $this->payment->auto_complete = $auto_complete ? 1 : 0;
         $this->payment->save();
 
         return $this;
+    }
+
+    /**
+     * Work on a payment row that already exists, whatever its status
+     */
+    public function forPayment(Model $payment): self
+    {
+        $this->payment = $payment;
+
+        return $this;
+    }
+
+    /**
+     * Start the payment at Parapos for a card's first 8 digits. Answers the card's kind, the `installments` on offer
+     * (each with the `total_amount` to pay) and the `ticket` the browser needs to send the card to the vault.
+     *
+     * @param  string[]  $sub_amounts  a marketplace payment's shares
+     * @return mixed[]
+     */
+    public function init(string $bin, array $sub_amounts = []): array
+    {
+        $payment = $this->payment();
+        $payment->bin = $bin;
+
+        $result = $this->send('POST', 'payment/init', [
+            'bin' => $bin,
+            'amount' => (string) $payment->amount,
+            'currency' => $payment->currency_code,
+            'tracking_id' => $this->trackingId(),
+            'return_url' => $this->config->getResponseUrl($payment->response_hash),
+            'pre_auth' => (bool) $payment->is_pre_auth,
+            ...($sub_amounts === [] ? [] : ['sub_amounts' => $sub_amounts]),
+        ], $payment);
+
+        $payment->parapos_id = $result['payment_id'] ?? null;
+        $payment->card_code = $result['card_code'] ?? null;
+        $payment->is_foreign_card = empty($result['is_foreign_card']) ? 0 : 1;
+        $payment->save();
+
+        return $result;
+    }
+
+    /**
+     * Pay with the vault's card token. With 3D Secure the answer's `next_action.url` is where the customer's browser
+     * goes; without it (`three_d_secure` false, only where the account allows it) the card is charged at once.
+     *
+     * @param  string  $amount  the chosen installment's `total_amount` from init()
+     * @param  array<int, array{seller_id: string, amount: string, commission_amount?: string, withholding_tax_amount?: string|null}>  $sellers
+     * @return mixed[]
+     */
+    public function pay(
+        string $card_token,
+        string $last4,
+        int $installment,
+        string $amount,
+        array $sellers = [],
+        ?bool $is_pool_payment = null,
+        bool $save_card = false,
+        ?string $consent_version = null,
+        bool $three_d_secure = true,
+    ): array {
+        $payment = $this->payment();
+        $payment->installment = $installment;
+        $payment->amount = $amount;
+        $payment->last_four = $last4;
+
+        return $this->call('payment/pay', [
+            'card_token' => $card_token,
+            'last4' => $last4,
+            'installment' => $installment,
+            'amount' => $amount,
+            'authentication' => $three_d_secure ? '3D_SECURE' : 'NONE',
+            ...($sellers === [] ? [] : ['sellers' => $sellers]),
+            ...($is_pool_payment === null ? [] : ['is_pool_payment' => $is_pool_payment]),
+            ...($save_card ? ['save_card' => true, 'consent_version' => $consent_version] : []),
+        ], unknownWithoutAnswer: ! $three_d_secure);
+    }
+
+    /**
+     * Charge a payment that came back from 3D Secure as PROVISION_PENDING. The bundled return route calls this.
+     *
+     * @return mixed[]
+     */
+    public function provision(): array
+    {
+        return $this->call('payment/provision');
+    }
+
+    /**
+     * Capture a pre-authorisation: in full, or a smaller amount (with a new split when the payment has sellers)
+     *
+     * @param  array<int, array{seller_id: string, amount: string}>  $sellers
+     * @return mixed[]
+     */
+    public function postAuth(?string $amount = null, array $sellers = []): array
+    {
+        return $this->call('payment/post-auth', [
+            ...($amount === null ? [] : ['amount' => $amount]),
+            ...($sellers === [] ? [] : ['sellers' => $sellers]),
+        ]);
+    }
+
+    /**
+     * Void a payment on the day it was made. Answers `refund_status`.
+     *
+     * @return mixed[]
+     */
+    public function cancel(): array
+    {
+        return $this->call('payment/cancel');
+    }
+
+    /**
+     * Return all or part of a payment, from the day after it was made. Answers `refund_status`.
+     *
+     * @param  array<int, array{seller_id: string, amount: string}>  $sellers  each seller's part, for a payment with sellers
+     * @return mixed[]
+     */
+    public function refund(string $amount, array $sellers = [], ?string $tracking_id = null): array
+    {
+        return $this->call('payment/refund', [
+            'amount' => $amount,
+            ...($sellers === [] ? [] : ['sellers' => $sellers]),
+            ...($tracking_id === null ? [] : ['tracking_id' => $tracking_id]),
+        ]);
+    }
+
+    /**
+     * Release a held pool payment's money to the named sellers
+     *
+     * @param  string[]  $seller_ids
+     * @return mixed[]
+     */
+    public function approvePool(array $seller_ids): array
+    {
+        return $this->send('POST', 'payment/approve-pool', ['payment_id' => $this->payment()->parapos_id, 'seller_ids' => $seller_ids], $this->payment);
+    }
+
+    /**
+     * Take an approval back, while the provider still allows it
+     *
+     * @param  string[]  $seller_ids
+     * @return mixed[]
+     */
+    public function undoApprovePool(array $seller_ids): array
+    {
+        return $this->send('POST', 'payment/undo-approve-pool', ['payment_id' => $this->payment()->parapos_id, 'seller_ids' => $seller_ids], $this->payment);
+    }
+
+    /**
+     * Ask Parapos where the payment stands and save it. For a missed webhook, or a machine that cannot receive one.
+     *
+     * @return mixed[] the payment as the webhook sends it: `payment_status`, `refund_status`, amounts, `refunds`
+     */
+    public function checkStatus(): array
+    {
+        $result = $this->send('GET', 'payment/'.$this->payment()->parapos_id, [], $this->payment);
+        $this->remember($result);
+
+        return $result;
+    }
+
+    /**
+     * Save what an answer of Parapos, or its webhook, says about the payment
+     *
+     * @param  mixed[]  $body
+     */
+    public function remember(array $body): void
+    {
+        $status = array_search($body['payment_status'] ?? null, PaymentStatus::NAMES, true);
+
+        if ($status === false) {
+            return;
+        }
+
+        $payment = $this->payment();
+        $payment->status = $status;
+        $message = $body['provider_error_message'] ?? $body['detail'] ?? null;
+
+        if (is_string($message)) {
+            $payment->result_message = mb_substr($message, 0, 255);
+        }
+
+        $payment->save();
+    }
+
+    /**
+     * A call on the payment itself: the answer's status is saved, on a refusal too
+     *
+     * @param  mixed[]  $params
+     * @return mixed[]
+     */
+    private function call(string $uri, array $params = [], ?bool $unknownWithoutAnswer = null): array
+    {
+        $payment = $this->payment();
+
+        try {
+            $result = $this->send('POST', $uri, ['payment_id' => $payment->parapos_id, 'customer_ip' => $payment->ip, ...$params], $payment);
+        } catch (ParaposException $e) {
+            // nobody answered a call that charges: the money may have moved, so the payment is not failed
+            if (($e->status === 0 || $e->name === 'timeout_error') && ($unknownWithoutAnswer ?? in_array($uri, self::CHARGING, true))) {
+                $payment->status = PaymentStatus::PAYMENT_TIMEOUT;
+                $payment->save();
+            }
+
+            $this->remember($e->problem);
+
+            throw $e;
+        }
+
+        $this->remember($result);
+
+        return $result;
+    }
+
+    private function payment(): Model
+    {
+        if (! isset($this->payment)) {
+            throw new NoPaymentDefined;
+        }
+
+        return $this->payment;
+    }
+
+    private function trackingId(): string
+    {
+        return (string) ($this->payment->request_code ?? $this->payment->response_hash);
     }
 }

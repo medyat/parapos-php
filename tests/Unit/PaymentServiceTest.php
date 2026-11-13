@@ -1,70 +1,219 @@
 <?php
 
-use MedyaT\Parapos\Parapos;
+use MedyaT\Parapos\Contracts\PaymentStatus;
+use MedyaT\Parapos\Exceptions\NoPaymentDefined;
+use MedyaT\Parapos\Exceptions\ParaposException;
+use MedyaT\Parapos\Models\Payment;
 
-it('payment needs to have bin method', function () {
+const PARAPOS_ID = '01a1d69e-2ae9-72dc-bf73-be1e53ceb3d5';
 
-    $parapos = new Parapos(['apiUrl' => 'https://bayi.biz']);
+it('starts a payment for a bin and keeps what Parapos answered', function () {
 
-    $payment = $parapos->payment();
+    config()->set('app.url', 'https://shop.test');
+    $parapos = fakeParapos([[200, ['payment_id' => PARAPOS_ID, 'card_code' => 'bonus', 'is_foreign_card' => false, 'installments' => [['installment' => 1, 'total_amount' => '1899.00']], 'ticket' => 't-1']]]);
 
-    expect($payment)
-        ->toHaveMethods(['pay3dInit']);
+    $service = $parapos->payment()->addPayment(client_ip: '203.0.113.10', amount: '1899.00', request_code: 'ORDER-99', is_pre_auth: true);
+    $result = $service->init(bin: '45438800');
+
+    $payment = Payment::sole();
+
+    expect(sent($parapos))->toBe([['uri' => 'payment/init', 'method' => 'POST', 'params' => [
+        'bin' => '45438800',
+        'amount' => '1899.00',
+        'currency' => 'TRY',
+        'tracking_id' => 'ORDER-99',
+        'return_url' => 'https://shop.test/parapos/response/'.$payment->response_hash,
+        'pre_auth' => true,
+    ]]])
+        ->and($result['ticket'])->toBe('t-1')
+        ->and($payment->parapos_id)->toBe(PARAPOS_ID)
+        ->and($payment->bin)->toBe('45438800')
+        ->and($payment->card_code)->toBe('bonus')
+        ->and((int) $payment->status)->toBe(PaymentStatus::PAYMENT_PENDING);
 
 });
 
-it('can test pay3dInit', function () {
-    $this->markTestSkipped('Hits the real Parapos test API; run manually.');
+it('uses its own reference as the tracking id when the host gives none, and sends a marketplace\'s shares', function () {
 
-    $parapos = new Parapos(['apiUrl' => 'https://app-test.parapos.com/api', 'secretKey' => '21VEyjUYlsYHnuKo3qCSN2y14vG2Oz7FoS1Sra5x']);
+    $parapos = fakeParapos([[200, ['payment_id' => PARAPOS_ID]]]);
 
-    $parapos = $parapos->payment()
-        ->addCard(
-            card_number: '5269 5511 2222 3339',
-            name: 'John Doe',
-            cvv2: '123',
-            expire_date_month: '12',
-            expire_date_year: '2025'
-        )
-        ->addPayment(
-            client_ip: '127.0.0.1',
-            amount: 123.45,
-            user_id: 1,
-            reference_id: 55,
-            installment: 2,
-            ratio: 1.55,
-            request_code: 'ABC-123',
-            description: 'Test Payment'
-        )
-        ->addDealerAmount(
-            dealer_id: 1,
-            amount: 123.45,
-            dealer_commission_amount: 0,
-        );
+    $parapos->payment()->addPayment(client_ip: '203.0.113.10', amount: '100.00')->init(bin: '45438800', sub_amounts: ['60.00', '40.00']);
 
-    $response = $parapos->pay3dInit();
+    expect(sent($parapos)[0]['params']['tracking_id'])->toBe(Payment::sole()->response_hash)
+        ->and(sent($parapos)[0]['params']['sub_amounts'])->toBe(['60.00', '40.00']);
 
-    $db_payment = \MedyaT\Parapos\Models\Payment::find($parapos->payment->id);
+});
 
-    expect($db_payment->status)
-        ->toEqual(\MedyaT\Parapos\Models\Payment::PAYMENT_PENDING);
+it('pays with the card token and answers where the browser goes', function () {
 
-    expect($db_payment->amount)
-        ->toEqual(123.45);
+    $parapos = fakeParapos([[200, ['payment_id' => PARAPOS_ID, 'payment_status' => 'PENDING', 'next_action' => ['type' => 'REDIRECT', 'url' => 'https://parapos.test/1/payment/process/x']]]]);
+    $payment = pendingPayment();
 
-    expect($db_payment->installment)
-        ->toEqual(2);
+    $result = $parapos->payment()->forPayment($payment)->pay(card_token: 'temp_k7m3abcdefghijklmnopqrstuv', last4: '4242', installment: 3, amount: '1950.00');
 
-    expect($db_payment->ratio)
-        ->toEqual(1.55);
+    expect(sent($parapos)[0])->toBe(['uri' => 'payment/pay', 'method' => 'POST', 'params' => [
+        'payment_id' => PARAPOS_ID,
+        'customer_ip' => '203.0.113.10',
+        'card_token' => 'temp_k7m3abcdefghijklmnopqrstuv',
+        'last4' => '4242',
+        'installment' => 3,
+        'amount' => '1950.00',
+        'authentication' => '3D_SECURE',
+    ]])
+        ->and($result['next_action']['url'])->toBe('https://parapos.test/1/payment/process/x')
+        ->and($payment->fresh()->only(['installment', 'last_four', 'amount', 'status']))
+        ->toEqual(['installment' => 3, 'last_four' => '4242', 'amount' => '1950.00', 'status' => PaymentStatus::PAYMENT_PENDING]);
 
-    expect($db_payment->request_code)
-        ->toEqual('ABC-123');
+});
 
-    expect($db_payment->description)
-        ->toEqual('Test Payment');
+it('sends sellers, the pool choice and the saved-card consent only when they are given', function () {
 
-    expect($response)
-        ->toHaveKeys(['parapos_code', 'url']);
+    $parapos = fakeParapos([[200, ['payment_status' => 'SUCCESS']]]);
+    $sellers = [['seller_id' => 's-1', 'amount' => '100.00', 'commission_amount' => '5.00']];
+
+    $parapos->payment()->forPayment($payment = pendingPayment())->pay(
+        card_token: 'card_k7m3abcdefghijklmnopqrstuv', last4: '4242', installment: 1, amount: '100.00',
+        sellers: $sellers, is_pool_payment: false, save_card: true, consent_version: '2026-10', three_d_secure: false,
+    );
+
+    expect(sent($parapos)[0]['params'])->toMatchArray([
+        'authentication' => 'NONE', 'sellers' => $sellers, 'is_pool_payment' => false, 'save_card' => true, 'consent_version' => '2026-10',
+    ])
+        // without 3D Secure the card is charged at once
+        ->and((int) $payment->fresh()->status)->toBe(PaymentStatus::PAYMENT_SUCCESS);
+
+});
+
+it('saves the result of provision, and of a pre-authorisation that now waits for its capture', function (string $answered, int $status) {
+
+    $parapos = fakeParapos([[200, ['payment_id' => PARAPOS_ID, 'payment_status' => $answered]]]);
+    $payment = pendingPayment(['status' => PaymentStatus::PAYMENT_PROVISION_PENDING]);
+
+    $parapos->payment()->forPayment($payment)->provision();
+
+    expect(sent($parapos)[0])->toBe(['uri' => 'payment/provision', 'method' => 'POST', 'params' => ['payment_id' => PARAPOS_ID, 'customer_ip' => '203.0.113.10']])
+        ->and((int) $payment->fresh()->status)->toBe($status);
+
+})->with([['SUCCESS', PaymentStatus::PAYMENT_SUCCESS], ['POST_AUTH_PENDING', PaymentStatus::PAYMENT_POST_AUTH_PENDING]]);
+
+it('throws a refusal with its name and saves where the payment now stands', function () {
+
+    $parapos = fakeParapos([[402, [
+        'type' => 'urn:parapos:problem:card_declined', 'title' => 'The card was declined.', 'status' => 402, 'detail' => 'Kart reddedildi.',
+        'payment_id' => PARAPOS_ID, 'payment_status' => 'FAILURE', 'provider_error_code' => '51', 'provider_error_message' => 'Yetersiz bakiye',
+    ]]]);
+    $payment = pendingPayment(['status' => PaymentStatus::PAYMENT_PROVISION_PENDING]);
+
+    try {
+        $parapos->payment()->forPayment($payment)->provision();
+        $this->fail('a refusal must be thrown');
+    } catch (ParaposException $e) {
+        expect($e->name)->toBe('card_declined')
+            ->and($e->status)->toBe(402)
+            ->and($e->getMessage())->toBe('Kart reddedildi.')
+            ->and($e->problem['provider_error_code'])->toBe('51');
+    }
+
+    expect((int) $payment->fresh()->status)->toBe(PaymentStatus::PAYMENT_FAILURE)
+        ->and($payment->fresh()->result_message)->toBe('Yetersiz bakiye');
+
+});
+
+it('marks a charge nobody answered as a timeout, never as a failure', function (array|Throwable $answer, string $call) {
+
+    $parapos = fakeParapos([$answer]);
+    $payment = pendingPayment(['status' => PaymentStatus::PAYMENT_PROVISION_PENDING]);
+
+    expect(fn () => $parapos->payment()->forPayment($payment)->{$call}())->toThrow(ParaposException::class);
+    expect((int) $payment->fresh()->status)->toBe(PaymentStatus::PAYMENT_TIMEOUT);
+
+})->with([
+    'Parapos got no answer from the bank' => [[504, ['type' => 'urn:parapos:problem:timeout_error', 'title' => 'The request timed out.', 'status' => 504]], 'provision'],
+    'we got no answer from Parapos' => [new ParaposException(['type' => 'urn:parapos:problem:connection_error', 'title' => 'timed out'], 0), 'provision'],
+    'a capture' => [new ParaposException(['type' => 'urn:parapos:problem:connection_error', 'title' => 'timed out'], 0), 'postAuth'],
+]);
+
+it('leaves the status alone when a call that charges nothing gets no answer', function () {
+
+    $parapos = fakeParapos([new ParaposException(['type' => 'urn:parapos:problem:connection_error', 'title' => 'timed out'], 0)]);
+    $payment = pendingPayment();
+
+    // with 3D Secure, pay only asks for the bank's page
+    expect(fn () => $parapos->payment()->forPayment($payment)->pay(card_token: 'temp_k7m3abcdefghijklmnopqrstuv', last4: '4242', installment: 1, amount: '10.00'))
+        ->toThrow(ParaposException::class);
+    expect((int) $payment->fresh()->status)->toBe(PaymentStatus::PAYMENT_PENDING);
+
+});
+
+it('gives a validation error its failed rules, without a name', function () {
+
+    $parapos = fakeParapos([[422, ['type' => 'about:blank', 'title' => 'Unprocessable Content', 'status' => 422, 'errors' => ['amount' => ['money']]]]]);
+
+    try {
+        $parapos->payment()->forPayment(pendingPayment())->refund(amount: '5');
+        $this->fail('an error must be thrown');
+    } catch (ParaposException $e) {
+        expect($e->name)->toBe('')
+            ->and($e->status)->toBe(422)
+            ->and($e->problem['errors'])->toBe(['amount' => ['money']]);
+    }
+
+});
+
+it('sends each later call with the payment\'s id and the customer\'s ip', function (string $method, array $arguments, string $uri, array $params) {
+
+    $parapos = fakeParapos([[200, ['payment_id' => PARAPOS_ID, 'refund_status' => 'FULLY_REFUNDED', 'sellers' => []]]]);
+    $payment = pendingPayment(['status' => PaymentStatus::PAYMENT_SUCCESS]);
+
+    $parapos->payment()->forPayment($payment)->{$method}(...$arguments);
+
+    expect(sent($parapos)[0])->toBe(['uri' => $uri, 'method' => 'POST', 'params' => ['payment_id' => PARAPOS_ID, ...$params]])
+        // an answer without payment_status changes nothing
+        ->and((int) $payment->fresh()->status)->toBe(PaymentStatus::PAYMENT_SUCCESS);
+
+})->with([
+    'capture in full' => ['postAuth', [], 'payment/post-auth', ['customer_ip' => '203.0.113.10']],
+    'capture less, with a new split' => ['postAuth', ['amount' => '80.00', 'sellers' => [['seller_id' => 's-1', 'amount' => '80.00']]], 'payment/post-auth', ['customer_ip' => '203.0.113.10', 'amount' => '80.00', 'sellers' => [['seller_id' => 's-1', 'amount' => '80.00']]]],
+    'cancel' => ['cancel', [], 'payment/cancel', ['customer_ip' => '203.0.113.10']],
+    'refund' => ['refund', ['amount' => '25.50', 'tracking_id' => 'RF-1'], 'payment/refund', ['customer_ip' => '203.0.113.10', 'amount' => '25.50', 'tracking_id' => 'RF-1']],
+    'approve a pool payment' => ['approvePool', [['s-1', 's-2']], 'payment/approve-pool', ['seller_ids' => ['s-1', 's-2']]],
+    'undo an approval' => ['undoApprovePool', [['s-1']], 'payment/undo-approve-pool', ['seller_ids' => ['s-1']]],
+]);
+
+it('asks where a payment stands and saves it', function () {
+
+    $parapos = fakeParapos([[200, ['payment_id' => PARAPOS_ID, 'payment_status' => 'SUCCESS', 'refund_status' => 'NOT_REFUNDED', 'amount' => '100.00']]]);
+    $payment = pendingPayment(['status' => PaymentStatus::PAYMENT_TIMEOUT]);
+
+    $result = $parapos->payment()->forPayment($payment)->checkStatus();
+
+    expect(sent($parapos)[0])->toBe(['uri' => 'payment/'.PARAPOS_ID, 'method' => 'GET', 'params' => []])
+        ->and($result['refund_status'])->toBe('NOT_REFUNDED')
+        ->and((int) $payment->fresh()->status)->toBe(PaymentStatus::PAYMENT_SUCCESS);
+
+});
+
+it('refuses a call before a payment is named', function () {
+
+    expect(fn () => fakeParapos()->payment()->provision())->toThrow(NoPaymentDefined::class);
+
+});
+
+it('creates and updates a seller and answers its id', function () {
+
+    $parapos = fakeParapos([[200, ['seller_id' => 's-1']], [200, ['seller_id' => 's-1']]]);
+
+    expect($parapos->seller()->create(['type' => 'COMPANY', 'name' => 'Acme']))->toBe('s-1')
+        ->and($parapos->seller()->update('s-1', ['email' => 'a@acme.test']))->toBe('s-1')
+        ->and(sent($parapos))->toBe([
+            ['uri' => 'seller/create', 'method' => 'POST', 'params' => ['type' => 'COMPANY', 'name' => 'Acme']],
+            ['uri' => 'seller/update', 'method' => 'POST', 'params' => ['seller_id' => 's-1', 'email' => 'a@acme.test']],
+        ]);
+
+});
+
+it('has the numbers Parapos uses for a status', function () {
+
+    expect(PaymentStatus::NAMES)->toBe([1 => 'PENDING', 2 => 'FAILURE', 3 => 'SUCCESS', 4 => 'PROVISION_PENDING', 5 => 'POST_AUTH_PENDING', 6 => 'EXPIRED', 7 => 'TIMEOUT']);
 
 });

@@ -2,8 +2,8 @@
 
 namespace MedyaT\Parapos\Middlewares;
 
-use Illuminate\Http\Request;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 
 final class VerifyResponseMiddleware implements VerifyResponseMiddlewareInterface
 {

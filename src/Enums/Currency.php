@@ -8,8 +8,5 @@ enum Currency: string
     case USD = 'USD';
     case EUR = 'EUR';
     case GBP = 'GBP';
-    case RUB = 'RUB';
-    case AED = 'AED';
-    case SAR = 'SAR';
 
 }

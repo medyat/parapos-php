@@ -2,18 +2,21 @@
 
 use MedyaT\Parapos\Config\Config;
 use MedyaT\Parapos\Config\Http;
+use MedyaT\Parapos\Config\HttpResponse;
+use MedyaT\Parapos\Models\Payment;
 use MedyaT\Parapos\Services\PaymentService;
+use Tests\TestMiddleware;
 
 it('can mock http client', function () {
 
     $http = Mockery::mock(Http::class);
 
-    $payment = new \MedyaT\Parapos\Models\Payment;
+    $payment = new Payment;
     $payment->save();
 
     $http->shouldReceive('get')
         ->with($payment, 'https://api.parapos.com')
-        ->andReturn(new \MedyaT\Parapos\Config\HttpResponse($payment, 'test'));
+        ->andReturn(new HttpResponse($payment, 'test'));
 
     $config = new Config;
 
@@ -22,7 +25,7 @@ it('can mock http client', function () {
     $value = $service->http->get($payment, 'https://api.parapos.com');
 
     expect($value)
-        ->toBeInstanceOf(\MedyaT\Parapos\Config\HttpResponse::class)
+        ->toBeInstanceOf(HttpResponse::class)
         ->toEqual('test');
 
 });
@@ -35,7 +38,7 @@ it('can add middleware string', function () {
         ->toBeArray()
         ->toHaveCount(0);
 
-    $service->middleware(\Tests\TestMiddleware::class);
+    $service->middleware(TestMiddleware::class);
 
     expect($service->http->middlewares)
         ->toBeArray()

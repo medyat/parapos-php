@@ -17,7 +17,7 @@ use MedyaT\Parapos\Parapos;
 class HandleWebhookAction
 {
     /** How old a delivery may be, in seconds: an older one may be a replay */
-    private const TOLERANCE = 300;
+    private const int TOLERANCE = 300;
 
     public function __invoke(Request $request): Response
     {
@@ -28,7 +28,7 @@ class HandleWebhookAction
 
         abort_if($secret === '' || abs(time() - (int) $timestamp) > self::TOLERANCE, 401);
 
-        $expected = 'v1,'.base64_encode(hash_hmac('sha256', "{$id}.{$timestamp}.{$request->getContent()}", (string) base64_decode(substr($secret, strlen('whsec_'))), true));
+        $expected = 'v1,'.base64_encode(hash_hmac('sha256', "{$id}.{$timestamp}.{$request->getContent()}", base64_decode(substr($secret, strlen('whsec_'))), true));
         // one signature per secret in use: two while a secret is being renewed
         $signed = collect(explode(' ', (string) $request->headers->get('webhook-signature', '')))
             ->contains(fn (string $signature): bool => hash_equals($expected, $signature));

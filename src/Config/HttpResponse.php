@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace MedyaT\Parapos\Config;
 
 use Illuminate\Database\Eloquent\Model;

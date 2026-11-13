@@ -18,6 +18,7 @@ It is a new integration more than an upgrade; the README walks through it. What 
 | `auto_complete` | removed: every 3D payment is 3D Secure and ends with `provision` |
 | `float` amounts | decimal strings: `'1899.00'` |
 | a generic `\Exception` on a failed call | `ParaposException` with `name`, `status`, `problem` |
+| PHP 8.2, Laravel 10 | PHP 8.3 at least, Laravel 11 to 13 |
 | `isTest`, `isMarketplace` config | removed: the API key decides test or live; `apiUrl` is required; `webhookSecret` is new |
 
 ### The payments table

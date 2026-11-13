@@ -103,6 +103,10 @@ final class Http
      */
     public function call(Model $payment, string $uri, string $method, array $headers, array $params = []): HttpResponse
     {
+        if ($method === '') {
+            throw new \InvalidArgumentException('An HTTP method is required.');
+        }
+
         $url = $this->config->getApiUrl($uri);
         // signed and sent as the same string: Parapos checks the signature over the bytes it receives
         $body = in_array($method, ['POST', 'PUT']) ? json_encode($params, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';

@@ -2,13 +2,15 @@
 
 namespace MedyaT\Parapos\Config;
 
+use Illuminate\Database\Eloquent\Model;
+
 final class Config
 {
     /** The version of the merchant API this package speaks; it is part of every path */
-    public const API_VERSION = 'v1';
+    public const string API_VERSION = 'v1';
 
     /** Test and live payments share one address: the API key decides which they are */
-    public string $apiUrl = '';
+    public string $apiUrl;
 
     public string $apiKey = '';
 
@@ -29,7 +31,7 @@ final class Config
      */
     public ?string $response_url = null;
 
-    /** @var class-string<\Illuminate\Database\Eloquent\Model>|null */
+    /** @var class-string<Model>|null */
     public ?string $model = null;
 
     public ?string $tenant = null;
@@ -67,7 +69,7 @@ final class Config
             $this->response_url = $arguments['response_url'];
         }
         if (isset($arguments['model'])) {
-            /** @var class-string<\Illuminate\Database\Eloquent\Model> $model */
+            /** @var class-string<Model> $model */
             $model = $arguments['model'];
             $this->model = $model;
         }
@@ -99,8 +101,15 @@ final class Config
         return base64_encode(hash_hmac('sha256', "{$paymentId}.{$paymentStatus}.{$trackingId}", $this->secretKey, true));
     }
 
+    /**
+     * @return non-empty-string
+     */
     public function getApiUrl(string $uri): string
     {
+        if ($this->apiUrl === '') {
+            throw new \LogicException('Set parapos.apiUrl: the address of the Parapos API, without the version.');
+        }
+
         return $this->apiUrl.'/'.self::API_VERSION.'/'.trim($uri, '/');
     }
 

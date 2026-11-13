@@ -13,7 +13,7 @@ namespace MedyaT\Parapos\Exceptions;
  */
 final class ParaposException extends \RuntimeException
 {
-    public const URN = 'urn:parapos:problem:';
+    public const string URN = 'urn:parapos:problem:';
 
     /** The error's name (`card_declined`); empty when the HTTP status says it all (404, 422 validation, 500) */
     public readonly string $name;

@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace MedyaT\Parapos\Concerns;
 
+use MedyaT\Parapos\Contracts\PaymentStatus;
+
 /**
  * Shared behaviour every host payment model needs so the package can operate
  * on it regardless of the primary-key type (bigint or uuid). The host model
- * only needs to `use` this trait and implement {@see \MedyaT\Parapos\Contracts\PaymentStatus}.
+ * only needs to `use` this trait and implement {@see PaymentStatus}.
  */
 trait InteractsWithParaposPayment
 {

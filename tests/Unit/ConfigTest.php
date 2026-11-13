@@ -1,6 +1,7 @@
 <?php
 
 use MedyaT\Parapos\Config\Config;
+use Tests\TestCustomPayment;
 
 it('can get api url with trailing slash uri', function () {
 
@@ -97,8 +98,8 @@ it('carries the payment model on the instance', function () {
 
     expect((new Config)->model)->toBeNull();
 
-    expect((new Config(['model' => \Tests\TestCustomPayment::class]))->model)
-        ->toBe(\Tests\TestCustomPayment::class);
+    expect((new Config(['model' => TestCustomPayment::class]))->model)
+        ->toBe(TestCustomPayment::class);
 
 });
 
@@ -148,5 +149,11 @@ it('computes the hash of the return post the way Parapos does', function () {
 
     expect($config->returnHash('pay-1', 'PROVISION_PENDING', 'ORDER-99'))
         ->toBe(base64_encode(hash_hmac('sha256', 'pay-1.PROVISION_PENDING.ORDER-99', 'secret-1', true)));
+
+});
+
+it('refuses to build an address while the api url is not set', function () {
+
+    expect(fn () => (new Config)->getApiUrl('payment/init'))->toThrow(LogicException::class);
 
 });

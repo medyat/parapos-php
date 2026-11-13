@@ -1,5 +1,8 @@
 <?php
 
+use MedyaT\Parapos\Middlewares\VerifyResponseMiddleware;
+use MedyaT\Parapos\Models\Payment;
+
 return [
     /*
      * The Eloquent model backing the `payments` table. Point this at your own
@@ -7,7 +10,7 @@ return [
      * `use`s MedyaT\Parapos\Concerns\InteractsWithParaposPayment and
      * `implements` MedyaT\Parapos\Contracts\PaymentStatus.
      */
-    'model' => \MedyaT\Parapos\Models\Payment::class,
+    'model' => Payment::class,
 
     /*
      * Register the package's default (bigint) payments migration. Set to false
@@ -38,7 +41,7 @@ return [
     'webhookSecret' => '',
     'language' => 'tr',
     'response_middlewares' => [
-        \MedyaT\Parapos\Middlewares\VerifyResponseMiddleware::class,
+        VerifyResponseMiddleware::class,
     ],
     'route_middlewares' => [],
     'response_url' => 'parapos/response/{hash}/{tenant?}',

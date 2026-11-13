@@ -5,6 +5,7 @@ use MedyaT\Parapos\Config\Http;
 use MedyaT\Parapos\Config\HttpResponse;
 use MedyaT\Parapos\Models\Payment;
 use MedyaT\Parapos\Parapos;
+use MedyaT\Parapos\Services\PaymentService;
 
 it('can generate base api url', function () {
 
@@ -49,7 +50,7 @@ it('can mock http client', function () {
 
     $config = new Config;
 
-    $service = new \MedyaT\Parapos\Services\PaymentService($config, $http);
+    $service = new PaymentService($config, $http);
 
     $value = $service->http->get($payment, 'https://api.parapos.com');
 

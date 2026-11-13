@@ -2,7 +2,7 @@
 ------
 This package provides php client for Parapos API.
 
-> **Requires [PHP 8.2+](https://php.net/releases/)**
+> **Requires [PHP 8.3+](https://php.net/releases/)**
 
 > Upgrading a major version? See [UPGRADE.md](UPGRADE.md).
 

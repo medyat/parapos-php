@@ -24,7 +24,7 @@ use MedyaT\Parapos\Models\Payment;
 final class PaymentService extends Service
 {
     /** The calls that charge or capture: no answer from them leaves the outcome unknown */
-    private const CHARGING = ['payment/provision', 'payment/post-auth'];
+    private const array CHARGING = ['payment/provision', 'payment/post-auth'];
 
     public Model $payment;
 

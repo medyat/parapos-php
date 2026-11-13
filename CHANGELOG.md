@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 For Parapos v2 only; 4.x stays for v1. See [UPGRADE.md](UPGRADE.md#upgrading-from-40-to-50).
 
 ### Changed
+- Requires PHP 8.3 and Laravel 11, 12 or 13 (4.x: PHP 8.2, Laravel 10 to 13).
 - Speaks the v2 merchant API: `/v1` paths, requests signed with HMAC-SHA256 over the body as sent, money as
   decimal strings, errors thrown as `ParaposException` (the problem's name, HTTP status and body).
 - The card no longer passes through the package: `init()` answers the vault ticket and `pay()` takes the card token.

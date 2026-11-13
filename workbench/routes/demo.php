@@ -37,7 +37,7 @@ Route::post('/demo/pay', function (Request $request, Parapos $parapos) use ($pro
     return ['url' => $result['next_action']['url'] ?? null, 'payment_status' => $result['payment_status'] ?? null];
 });
 
-// ?do=check | cancel | refund | post-auth
+// ?do=check | provision | cancel | refund | post-auth
 Route::get('/demo/payment/{id}', function (Request $request, Parapos $parapos, string $id) use ($problem) {
     $payment = Payment::query()->findOrFail($id);
     $service = $parapos->payment()->forPayment($payment);
@@ -45,6 +45,7 @@ Route::get('/demo/payment/{id}', function (Request $request, Parapos $parapos, s
     try {
         $answer = match ($request->query('do')) {
             'check' => $service->checkStatus(),
+            'provision' => $service->provision(),
             'cancel' => $service->cancel(),
             'refund' => $service->refund(amount: (string) $request->query('amount', (string) $payment->amount)),
             'post-auth' => $service->postAuth(),

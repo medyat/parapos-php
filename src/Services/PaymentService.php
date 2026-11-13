@@ -10,6 +10,7 @@ use MedyaT\Parapos\Config\Service;
 use MedyaT\Parapos\Contracts\PaymentStatus;
 use MedyaT\Parapos\Exceptions\NoPaymentDefined;
 use MedyaT\Parapos\Exceptions\ParaposException;
+use MedyaT\Parapos\Models\Payment;
 
 /**
  * The payment calls of the Parapos merchant API. The card never passes through here: init() answers a ticket, the
@@ -46,19 +47,20 @@ final class PaymentService extends Service
         bool $is_pre_auth = false,
     ): self {
         $this->payment = (new FindOrNewPaymentAction($this->config->model))($payment_id);
-        $this->payment->ip = $client_ip;
-        $this->payment->amount = $amount;
-        $this->payment->currency_code = $currency_code;
-        $this->payment->user_id = $user_id;
-        $this->payment->reference_id = $reference_id;
-        $this->payment->foreign_id_1 = $foreign_id_1;
-        $this->payment->foreign_id_2 = $foreign_id_2;
-        $this->payment->foreign_id_3 = $foreign_id_3;
-        $this->payment->request_code = $request_code;
-        $this->payment->response_code = $response_code;
-        $this->payment->description = $description;
-        $this->payment->is_pre_auth = $is_pre_auth ? 1 : 0;
-        $this->payment->save();
+        $payment = $this->payment();
+        $payment->ip = $client_ip;
+        $payment->amount = $amount;
+        $payment->currency_code = $currency_code;
+        $payment->user_id = $user_id;
+        $payment->reference_id = $reference_id;
+        $payment->foreign_id_1 = $foreign_id_1;
+        $payment->foreign_id_2 = $foreign_id_2;
+        $payment->foreign_id_3 = $foreign_id_3;
+        $payment->request_code = $request_code;
+        $payment->response_code = $response_code;
+        $payment->description = $description;
+        $payment->is_pre_auth = $is_pre_auth ? 1 : 0;
+        $payment->save();
 
         return $this;
     }
@@ -276,17 +278,26 @@ final class PaymentService extends Service
         return $result;
     }
 
+    /**
+     * Typed as the default model for static analysis only: a host model may be any class, but the trait and
+     * contract oblige it to carry the same shape. The native type stays Model, or a host model would be refused.
+     *
+     * @return Payment
+     */
     private function payment(): Model
     {
         if (! isset($this->payment)) {
             throw new NoPaymentDefined;
         }
 
-        return $this->payment;
+        /** @var Payment $payment */
+        $payment = $this->payment;
+
+        return $payment;
     }
 
     private function trackingId(): string
     {
-        return (string) ($this->payment->request_code ?? $this->payment->response_hash);
+        return $this->payment()->request_code ?? $this->payment()->response_hash;
     }
 }

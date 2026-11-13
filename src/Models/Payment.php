@@ -20,6 +20,8 @@ use MedyaT\Parapos\Contracts\PaymentStatus;
  * @property string $response_hash
  * @property string $currency_code
  * @property string $last_four
+ * @property ?string $card_code
+ * @property int $is_foreign_card
  * @property int $installment
  * @property string $ratio
  * @property int $status

@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use MedyaT\Parapos\Contracts\PaymentStatus;
 use MedyaT\Parapos\Models\Payment;
 
-final class FindOrNewPaymentAction
+final readonly class FindOrNewPaymentAction
 {
     /**
      * @param  class-string<Model>|null  $model  Resolved from `config('parapos.model')` when null,
@@ -29,7 +29,7 @@ final class FindOrNewPaymentAction
                 ->where('id', $payment_id)
                 ->where('status', PaymentStatus::PAYMENT_PENDING)->first();
 
-            if (! is_null($paymentFromDb)) {
+            if ($paymentFromDb instanceof Model) {
                 $payment = $paymentFromDb;
             }
         }

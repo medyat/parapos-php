@@ -19,7 +19,7 @@ final class HttpResponse implements \Stringable
      *
      * @throws \JsonException
      */
-    public function toArray()
+    public function toArray(): array
     {
         // a 204 has no body
         return $this->response === '' ? [] : (array) json_decode($this->response, true, 512, JSON_THROW_ON_ERROR);

@@ -17,7 +17,7 @@ final class Parapos
      * @param  string[]|Config  $config
      * @param  Http|null  $http  a client of your own for every service of this instance; a test passes a fake here
      */
-    public function __construct(array|Config $config = [], private ?Http $http = null)
+    public function __construct(array|Config $config = [], private readonly ?Http $http = null)
     {
         $this->config = $config instanceof Config
             ? $config

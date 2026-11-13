@@ -192,6 +192,19 @@ Route::post('landlord/parapos/response/{hash}', LandlordParaposResponseControlle
 Set `'register_routes' => false` if you would rather register every route yourself. A second profile's webhook is
 `HandleWebhookAction`, extended the same way.
 
+## Trying it against a sandbox
+
+`workbench/` holds a one-page demo shop that walks the whole flow with this package: init, the card to the vault,
+pay, 3D Secure, the return route and provision. It is loaded only by `vendor/bin/testbench`, never by an application
+that installs the package. With a Parapos to talk to and a vault's browser address:
+
+```bash
+export PARAPOS_API_URL=… PARAPOS_API_KEY=… PARAPOS_SECRET_KEY=… VAULT_INGEST_URL=…
+export APP_URL=http://127.0.0.1:8000 DB_CONNECTION=sqlite
+vendor/bin/testbench package:create-sqlite-db && vendor/bin/testbench migrate
+vendor/bin/testbench serve --host=127.0.0.1 --port=8000   # then open http://127.0.0.1:8000/demo
+```
+
 🧹 Keep a modern codebase with **Pint**:
 ```bash
 composer lint

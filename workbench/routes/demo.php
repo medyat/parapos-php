@@ -1,0 +1,58 @@
+<?php
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use MedyaT\Parapos\Exceptions\ParaposException;
+use MedyaT\Parapos\Models\Payment;
+use MedyaT\Parapos\Parapos;
+
+/** A Parapos error as JSON, so the page can show its name */
+$problem = fn (ParaposException $e) => response()->json(['error' => $e->name ?: 'http_'.$e->status, 'status' => $e->status, 'message' => $e->getMessage(), 'problem' => $e->problem], 422);
+
+Route::view('/demo', 'demo::shop', ['vault' => env('VAULT_INGEST_URL', 'http://127.0.0.1:8080')]);
+
+Route::post('/demo/init', function (Request $request, Parapos $parapos) use ($problem) {
+    try {
+        $service = $parapos->payment()->addPayment(client_ip: (string) $request->ip(), amount: (string) $request->input('amount'), request_code: 'DEMO-'.now()->format('ymdHis'), is_pre_auth: $request->boolean('pre_auth'));
+        $init = $service->init(bin: (string) $request->input('bin'));
+    } catch (ParaposException $e) {
+        return $problem($e);
+    }
+
+    return ['id' => $service->payment->getKey(), 'ticket' => $init['ticket'], 'installments' => $init['installments']];
+});
+
+Route::post('/demo/pay', function (Request $request, Parapos $parapos) use ($problem) {
+    try {
+        $result = $parapos->payment()->forPayment(Payment::query()->findOrFail($request->input('id')))->pay(
+            card_token: (string) $request->input('token'),
+            last4: (string) $request->input('last4'),
+            installment: (int) $request->input('installment'),
+            amount: (string) $request->input('amount'),
+        );
+    } catch (ParaposException $e) {
+        return $problem($e);
+    }
+
+    return ['url' => $result['next_action']['url'] ?? null, 'payment_status' => $result['payment_status'] ?? null];
+});
+
+// ?do=check | cancel | refund | post-auth
+Route::get('/demo/payment/{id}', function (Request $request, Parapos $parapos, string $id) use ($problem) {
+    $payment = Payment::query()->findOrFail($id);
+    $service = $parapos->payment()->forPayment($payment);
+
+    try {
+        $answer = match ($request->query('do')) {
+            'check' => $service->checkStatus(),
+            'cancel' => $service->cancel(),
+            'refund' => $service->refund(amount: (string) $request->query('amount', (string) $payment->amount)),
+            'post-auth' => $service->postAuth(),
+            default => null,
+        };
+    } catch (ParaposException $e) {
+        return $problem($e);
+    }
+
+    return ['payment' => $payment->fresh()->makeVisible('response_hash'), 'status_name' => Payment::NAMES[$payment->fresh()->status] ?? null, 'answer' => $answer];
+});

@@ -205,6 +205,10 @@ vendor/bin/testbench package:create-sqlite-db && vendor/bin/testbench migrate
 vendor/bin/testbench serve --host=127.0.0.1 --port=8000   # then open http://127.0.0.1:8000/demo
 ```
 
+For the rest of a payment's life, open `/demo/payment/{id}?do=check|provision|cancel|refund|post-auth|approve-pool|undo-approve-pool`
+(`&amount=` for a refund). The page's "Marketplace" box splits the amount between the two seller ids in
+`DEMO_SELLERS` (comma-separated); `PARAPOS_WEBHOOK_SECRET` lets the shop take Parapos's webhook.
+
 🧹 Keep a modern codebase with **Pint**:
 ```bash
 composer lint

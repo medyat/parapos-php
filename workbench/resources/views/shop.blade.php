@@ -24,6 +24,7 @@
     </div>
     <label for="holder">Name on card</label><input id="holder" value="Test Customer">
     <label><input type="checkbox" id="pre_auth" style="width:auto"> Pre-authorisation (capture later)</label>
+    <label><input type="checkbox" id="marketplace" style="width:auto"> Marketplace: split between the two sellers of DEMO_SELLERS</label>
     <button>Pay</button>
 </form>
 <pre id="log" aria-live="polite">Nothing sent yet.</pre>
@@ -43,14 +44,14 @@
         try {
             const number = value('number').replace(/\D/g, '')
             // 1. our server asks Parapos what the card may pay with: only the first 8 digits leave the page
-            const init = await post('/demo/init', { bin: number.slice(0, 8), amount: value('amount'), pre_auth: document.getElementById('pre_auth').checked })
+            const init = await post('/demo/init', { bin: number.slice(0, 8), amount: value('amount'), pre_auth: document.getElementById('pre_auth').checked, marketplace: document.getElementById('marketplace').checked })
             log('1. init: payment ' + init.id + ', installments on offer: ' + init.installments.map((i) => i.installment + ' x (total ' + i.total_amount + ')').join(', '))
             // 2. the card goes straight to the vault with the ticket
             const card = await post(@json($vault) + '/v1/tokens', { card: { number, exp_month: Number(value('month')), exp_year: Number(value('year')), cvv: value('cvv'), holder_name: value('holder') } }, { Authorization: 'Bearer ' + init.ticket })
             log('2. vault: token ' + card.token.slice(0, 9) + '…, last 4 ' + card.last4)
             // 3. our server pays with the token
             const single = init.installments.find((i) => i.installment === 1) ?? init.installments[0]
-            const pay = await post('/demo/pay', { id: init.id, token: card.token, last4: card.last4, installment: single.installment, amount: single.total_amount })
+            const pay = await post('/demo/pay', { id: init.id, token: card.token, last4: card.last4, installment: single.installment, amount: single.total_amount, marketplace: document.getElementById('marketplace').checked })
             log('3. pay: going to the bank…')
             window.location.href = pay.url
         } catch (error) {

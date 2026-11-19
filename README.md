@@ -80,7 +80,7 @@ $service = $parapos->payment()->forPayment($payment);
 
 $service->postAuth();                       // capture a pre-authorisation (addPayment(is_pre_auth: true))
 $service->postAuth(amount: '80.00');        // or less than was reserved
-$service->cancel();                         // void, on the day of the payment
+$service->cancel();                         // void, on the day of the payment; or give back a pre-authorisation not captured yet, on any day
 $service->refund(amount: '25.50');          // from the day after; IN_PROGRESS until the provider confirms (webhook)
 $service->approvePool($sellerIds);          // marketplace: release a held payment to sellers
 $service->undoApprovePool($sellerIds);
@@ -103,6 +103,7 @@ $parapos->seller()->update($sellerId, ['email' => '…']);
 | 5 | `PAYMENT_POST_AUTH_PENDING` | a pre-authorisation holds the amount; `postAuth()` captures it |
 | 6 | `PAYMENT_EXPIRED` | the customer never came back, and nothing was charged. Where the provider had already charged at 3D Secure, the webhook sets `PAYMENT_SUCCESS` (or `PAYMENT_POST_AUTH_PENDING`) instead |
 | 7 | `PAYMENT_TIMEOUT` | nobody answered a charge: the outcome is unknown |
+| 8 | `PAYMENT_CANCELED` | a pre-authorisation given back by `cancel()` before any capture: nothing was charged |
 
 **Never charge a `PAYMENT_TIMEOUT` payment again.** Parapos asks the bank and settles it; the webhook then saves
 the result, and `checkStatus()` asks on demand.

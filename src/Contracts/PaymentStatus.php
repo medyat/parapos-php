@@ -27,6 +27,9 @@ interface PaymentStatus
     /** Nobody answered a call that charges: the outcome is unknown until the webhook or checkStatus() settles it */
     public const PAYMENT_TIMEOUT = 7;
 
+    /** A pre-authorisation given back by cancel() before any capture: nothing was charged */
+    public const PAYMENT_CANCELED = 8;
+
     /** @var array<int, string> */
     public const NAMES = [
         self::PAYMENT_PENDING => 'PENDING',
@@ -36,5 +39,6 @@ interface PaymentStatus
         self::PAYMENT_POST_AUTH_PENDING => 'POST_AUTH_PENDING',
         self::PAYMENT_EXPIRED => 'EXPIRED',
         self::PAYMENT_TIMEOUT => 'TIMEOUT',
+        self::PAYMENT_CANCELED => 'CANCELED',
     ];
 }

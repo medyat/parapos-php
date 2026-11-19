@@ -180,6 +180,17 @@ it('sends each later call with the payment\'s id and the customer\'s ip', functi
     'undo an approval' => ['undoApprovePool', [['s-1']], 'payment/undo-approve-pool', ['seller_ids' => ['s-1']]],
 ]);
 
+it('saves a pre-authorisation as canceled when cancel gives it back', function () {
+
+    $parapos = fakeParapos([[200, ['payment_id' => PARAPOS_ID, 'payment_status' => 'CANCELED', 'refund_status' => 'FULLY_CANCELED', 'transaction_id' => null]]]);
+    $payment = pendingPayment(['status' => PaymentStatus::PAYMENT_POST_AUTH_PENDING]);
+
+    $parapos->payment()->forPayment($payment)->cancel();
+
+    expect((int) $payment->fresh()->status)->toBe(PaymentStatus::PAYMENT_CANCELED);
+
+});
+
 it('asks where a payment stands and saves it', function () {
 
     $parapos = fakeParapos([[200, ['payment_id' => PARAPOS_ID, 'payment_status' => 'SUCCESS', 'refund_status' => 'NOT_REFUNDED', 'amount' => '100.00']]]);
@@ -214,6 +225,6 @@ it('creates and updates a seller and answers its id', function () {
 
 it('has the numbers Parapos uses for a status', function () {
 
-    expect(PaymentStatus::NAMES)->toBe([1 => 'PENDING', 2 => 'FAILURE', 3 => 'SUCCESS', 4 => 'PROVISION_PENDING', 5 => 'POST_AUTH_PENDING', 6 => 'EXPIRED', 7 => 'TIMEOUT']);
+    expect(PaymentStatus::NAMES)->toBe([1 => 'PENDING', 2 => 'FAILURE', 3 => 'SUCCESS', 4 => 'PROVISION_PENDING', 5 => 'POST_AUTH_PENDING', 6 => 'EXPIRED', 7 => 'TIMEOUT', 8 => 'CANCELED']);
 
 });

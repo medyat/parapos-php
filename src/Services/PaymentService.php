@@ -166,7 +166,8 @@ final class PaymentService extends Service
     }
 
     /**
-     * Void a payment on the day it was made. Answers `refund_status`.
+     * Void a payment on the day it was made, or give back a pre-authorisation not captured yet (any day; the payment
+     * becomes PAYMENT_CANCELED). Answers `payment_status` and `refund_status`.
      *
      * @return mixed[]
      */
@@ -176,7 +177,7 @@ final class PaymentService extends Service
     }
 
     /**
-     * Return all or part of a payment, from the day after it was made. Answers `refund_status`.
+     * Return all or part of a payment, from the day after it was made. Answers `payment_status` and `refund_status`.
      *
      * @param  array<int, array{seller_id: string, amount: string}>  $sellers  each seller's part, for a payment with sellers
      * @return mixed[]

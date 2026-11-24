@@ -80,8 +80,9 @@ $service = $parapos->payment()->forPayment($payment);
 
 $service->postAuth();                       // capture a pre-authorisation (addPayment(is_pre_auth: true))
 $service->postAuth(amount: '80.00');        // or less than was reserved
-$service->cancel();                         // void, on the day of the payment; or give back a pre-authorisation not captured yet, on any day
-$service->refund(amount: '25.50');          // from the day after; IN_PROGRESS until the provider confirms (webhook)
+$service->cancel();                         // void, inside the provider's day the payment was paid in (ends at midnight Istanbul time, at Moka 22:00); or give back a pre-authorisation not captured yet, on any day
+$service->refund(amount: '25.50');          // once that day has ended; IN_PROGRESS until the provider confirms (webhook)
+$service->reverse();                        // undo without choosing: void while possible, else refund everything left; refund_status tells which
 $service->approvePool($sellerIds);          // marketplace: release a held payment to sellers
 $service->undoApprovePool($sellerIds);
 $service->checkStatus();                    // ask Parapos where the payment stands, and save it

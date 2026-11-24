@@ -176,6 +176,8 @@ it('sends each later call with the payment\'s id and the customer\'s ip', functi
     'capture less, with a new split' => ['postAuth', ['amount' => '80.00', 'sellers' => [['seller_id' => 's-1', 'amount' => '80.00']]], 'payment/post-auth', ['customer_ip' => '203.0.113.10', 'amount' => '80.00', 'sellers' => [['seller_id' => 's-1', 'amount' => '80.00']]]],
     'cancel' => ['cancel', [], 'payment/cancel', ['customer_ip' => '203.0.113.10']],
     'refund' => ['refund', ['amount' => '25.50', 'tracking_id' => 'RF-1'], 'payment/refund', ['customer_ip' => '203.0.113.10', 'amount' => '25.50', 'tracking_id' => 'RF-1']],
+    'reverse' => ['reverse', [], 'payment/reverse', ['customer_ip' => '203.0.113.10']],
+    'reverse, naming the refund' => ['reverse', ['tracking_id' => 'RV-1'], 'payment/reverse', ['customer_ip' => '203.0.113.10', 'tracking_id' => 'RV-1']],
     'approve a pool payment' => ['approvePool', [['s-1', 's-2']], 'payment/approve-pool', ['seller_ids' => ['s-1', 's-2']]],
     'undo an approval' => ['undoApprovePool', [['s-1']], 'payment/undo-approve-pool', ['seller_ids' => ['s-1']]],
 ]);

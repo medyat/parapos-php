@@ -166,7 +166,7 @@ final class PaymentService extends Service
     }
 
     /**
-     * Void a payment on the day it was made, or give back a pre-authorisation not captured yet (any day; the payment
+     * Void a payment inside the provider's day it was paid in, or give back a pre-authorisation not captured yet (any day; the payment
      * becomes PAYMENT_CANCELED). Answers `payment_status` and `refund_status`.
      *
      * @return mixed[]
@@ -177,7 +177,7 @@ final class PaymentService extends Service
     }
 
     /**
-     * Return all or part of a payment, from the day after it was made. Answers `payment_status` and `refund_status`.
+     * Return all or part of a payment, once the provider's day it was paid in has ended. Answers `payment_status` and `refund_status`.
      *
      * @param  array<int, array{seller_id: string, amount: string}>  $sellers  each seller's part, for a payment with sellers
      * @return mixed[]
@@ -189,6 +189,18 @@ final class PaymentService extends Service
             ...($sellers === [] ? [] : ['sellers' => $sellers]),
             ...($tracking_id === null ? [] : ['tracking_id' => $tracking_id]),
         ]);
+    }
+
+    /**
+     * Undo a payment without choosing how: a void while it can be voided (or a pre-authorisation given back), else a
+     * refund of everything left; a payment with sellers needs no split. One try: a void the provider refuses is not
+     * followed by a refund. Answers `payment_status` and `refund_status`, which tells what was done.
+     *
+     * @return mixed[]
+     */
+    public function reverse(?string $tracking_id = null): array
+    {
+        return $this->call('payment/reverse', $tracking_id === null ? [] : ['tracking_id' => $tracking_id]);
     }
 
     /**

@@ -23,6 +23,7 @@
         <div><label for="cvv">CVV</label><input id="cvv" value="000" autocomplete="off"></div>
     </div>
     <label for="holder">Name on card</label><input id="holder" value="Test Customer">
+    <label for="installment">Installments</label><select id="installment"><option value="">Type the first 8 digits of the card</option></select>
     <label><input type="checkbox" id="pre_auth" style="width:auto"> Pre-authorisation (capture later)</label>
     <label><input type="checkbox" id="marketplace" style="width:auto"> Marketplace: split between the two sellers of DEMO_SELLERS</label>
     <button>Pay</button>
@@ -38,21 +39,51 @@
         return json
     }
 
+    const checked = (id) => document.getElementById(id).checked
+    const digits = () => value('number').replace(/\D/g, '')
+
+    // 1. our server asks Parapos what the card may pay with, as soon as 8 digits are typed: only those leave the page.
+    // Asked once per BIN, amount and kind of payment; each ask opens a payment at Parapos, which expires if it is not paid
+    let asked = { key: '', init: null }
+    const offers = () => {
+        const key = [digits().slice(0, 8), value('amount'), checked('pre_auth'), checked('marketplace')].join('|')
+        if (digits().length < 8) return null
+        if (asked.key !== key) {
+            const init = post('/demo/init', { bin: digits().slice(0, 8), amount: value('amount'), pre_auth: checked('pre_auth'), marketplace: checked('marketplace') })
+            asked = { key, init }
+            init.then((answer) => {
+                if (asked.init !== init) return
+                document.getElementById('installment').replaceChildren(...answer.installments.map((i) => new Option(i.installment + (i.plus_installment ? ' + ' + i.plus_installment : '') + ' x ' + i.monthly_amount + ' = ' + i.total_amount + ' (rate ' + i.ratio + ')', i.installment)))
+            }).catch((error) => {
+                if (asked.init === init) asked = { key: '', init: null }
+                log('Stopped: ' + error.message)
+            })
+        }
+        return asked.init
+    }
+    let waiting
+    for (const id of ['number', 'amount', 'pre_auth', 'marketplace']) {
+        document.getElementById(id).addEventListener('input', () => { clearTimeout(waiting); waiting = setTimeout(offers, 400) })
+    }
+    offers()
+
     document.getElementById('shop').addEventListener('submit', async (event) => {
         event.preventDefault()
+        clearTimeout(waiting)
         document.getElementById('log').textContent = 'Started.'
         try {
-            const number = value('number').replace(/\D/g, '')
-            // 1. our server asks Parapos what the card may pay with: only the first 8 digits leave the page
-            const init = await post('/demo/init', { bin: number.slice(0, 8), amount: value('amount'), pre_auth: document.getElementById('pre_auth').checked, marketplace: document.getElementById('marketplace').checked })
+            const number = digits()
+            const init = await offers()
+            if (!init) throw new Error('the card number needs at least 8 digits')
+            asked = { key: '', init: null } // a payment is paid once: the next try asks again
             log('1. init: payment ' + init.id + ', installments on offer: ' + init.installments.map((i) => i.installment + ' x (total ' + i.total_amount + ')').join(', '))
             // 2. the card goes straight to the vault with the ticket
             const card = await post(@json($vault) + '/v1/tokens', { card: { number, exp_month: Number(value('month')), exp_year: Number(value('year')), cvv: value('cvv'), holder_name: value('holder') } }, { Authorization: 'Bearer ' + init.ticket })
             log('2. vault: token ' + card.token.slice(0, 9) + '…, last 4 ' + card.last4)
-            // 3. our server pays with the token
-            const single = init.installments.find((i) => i.installment === 1) ?? init.installments[0]
-            const pay = await post('/demo/pay', { id: init.id, token: card.token, last4: card.last4, installment: single.installment, amount: single.total_amount, marketplace: document.getElementById('marketplace').checked })
-            log('3. pay: going to the bank…')
+            // 3. our server pays with the token and the chosen installment
+            const chosen = init.installments.find((i) => String(i.installment) === value('installment')) ?? init.installments[0]
+            const pay = await post('/demo/pay', { id: init.id, token: card.token, last4: card.last4, installment: chosen.installment, amount: chosen.total_amount, marketplace: checked('marketplace') })
+            log('3. pay: ' + chosen.installment + ' x, total ' + chosen.total_amount + ', going to the bank…')
             window.location.href = pay.url
         } catch (error) {
             log('Stopped: ' + error.message)

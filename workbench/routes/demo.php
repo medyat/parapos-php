@@ -42,7 +42,7 @@ Route::post('/demo/pay', function (Request $request, Parapos $parapos) use ($pro
     return ['url' => $result['next_action']['url'] ?? null, 'payment_status' => $result['payment_status'] ?? null];
 });
 
-// ?do=check | provision | cancel | refund | post-auth | approve-pool | undo-approve-pool (&sellers=id,id; default DEMO_SELLERS)
+// ?do=check | provision | cancel | refund | reverse | post-auth | approve-pool | undo-approve-pool (&sellers=id,id; default DEMO_SELLERS)
 Route::get('/demo/payment/{id}', function (Request $request, Parapos $parapos, string $id) use ($problem, $sellers) {
     $payment = Payment::query()->findOrFail($id);
     $service = $parapos->payment()->forPayment($payment);
@@ -53,6 +53,7 @@ Route::get('/demo/payment/{id}', function (Request $request, Parapos $parapos, s
             'provision' => $service->provision(),
             'cancel' => $service->cancel(),
             'refund' => $service->refund(amount: (string) $request->query('amount', (string) $payment->amount)),
+            'reverse' => $service->reverse(),
             'post-auth' => $service->postAuth(),
             'approve-pool' => $service->approvePool($request->filled('sellers') ? explode(',', (string) $request->query('sellers')) : $sellers()),
             'undo-approve-pool' => $service->undoApprovePool($request->filled('sellers') ? explode(',', (string) $request->query('sellers')) : $sellers()),

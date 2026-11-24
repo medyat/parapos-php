@@ -10,6 +10,7 @@
 <a href="/demo/payment/{{ $id }}?do=post-auth">Capture (a pre-authorisation)</a>
 <a href="/demo/payment/{{ $id }}?do=cancel">Cancel (today)</a>
 <a href="/demo/payment/{{ $id }}?do=refund">Refund (from tomorrow)</a>
+<a href="/demo/payment/{{ $id }}?do=reverse">Reverse (void or refund)</a>
 <a href="/demo">Another payment</a>
 </body>
 </html>

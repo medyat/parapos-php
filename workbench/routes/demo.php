@@ -34,12 +34,15 @@ Route::post('/demo/pay', function (Request $request, Parapos $parapos) use ($pro
             installment: (int) $request->input('installment'),
             amount: (string) $request->input('amount'),
             sellers: $request->boolean('marketplace') ? array_map(fn (string $id, string $share) => ['seller_id' => $id, 'amount' => $share], $sellers(), $halves((string) $request->input('amount'))) : [],
+            save_card: $request->boolean('save_card'),
+            consent_version: $request->boolean('save_card') ? 'demo-1' : null,
+            three_d_secure: ! $request->boolean('non_secure'),
         );
     } catch (ParaposException $e) {
         return $problem($e);
     }
 
-    return ['url' => $result['next_action']['url'] ?? null, 'payment_status' => $result['payment_status'] ?? null];
+    return ['url' => $result['next_action']['url'] ?? null, 'payment_status' => $result['payment_status'] ?? null, 'card_token' => $result['card_token'] ?? null];
 });
 
 // ?do=check | provision | cancel | refund | reverse | post-auth | approve-pool | undo-approve-pool (&sellers=id,id; default DEMO_SELLERS)

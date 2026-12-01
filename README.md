@@ -24,11 +24,11 @@ This package provides php client for Parapos API.
 'apiUrl' => env('PARAPOS_API_URL'),        // without the version; test and live share it, the key decides
 'apiKey' => env('PARAPOS_API_KEY'),
 'secretKey' => env('PARAPOS_SECRET_KEY'),
-'webhookSecret' => env('PARAPOS_WEBHOOK_SECRET'), // whsec_…, from the dashboard
+'webhookSecret' => env('PARAPOS_WEBHOOK_SECRET'), // whsec_…, from the panel
 ```
 
 The package registers two routes. Exclude both from CSRF protection, and set the second as your webhook address
-in the dashboard:
+in the panel:
 
 | Route | Who posts to it |
 |---|---|

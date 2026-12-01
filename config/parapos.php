@@ -35,7 +35,7 @@ return [
     'secretKey' => '',
 
     /*
-     * The `whsec_…` secret the dashboard shows for the webhook. Parapos posts every
+     * The `whsec_…` secret the panel shows for the webhook. Parapos posts every
      * change of a payment to `parapos/webhook`; without the secret each one is refused.
      */
     'webhookSecret' => '',

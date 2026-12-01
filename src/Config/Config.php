@@ -16,7 +16,7 @@ final class Config
 
     public string $secretKey = '';
 
-    /** The `whsec_…` secret the dashboard shows for the webhook; empty refuses every webhook */
+    /** The `whsec_…` secret the panel shows for the webhook; empty refuses every webhook */
     public string $webhookSecret = '';
 
     public string $language = 'tr';

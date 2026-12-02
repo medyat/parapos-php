@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [5.0.0] - unreleased
+For Parapos v2 only; 4.x stays for v1. See [UPGRADE.md](UPGRADE.md#upgrading-from-40-to-50).
+
+### Changed
+- Requires PHP 8.3 and Laravel 11, 12 or 13 (4.x: PHP 8.2, Laravel 10 to 13).
+- Speaks the v2 merchant API: `/v1` paths, requests signed with HMAC-SHA256 over the body as sent, money as
+  decimal strings, errors thrown as `ParaposException` (the problem's name, HTTP status and body).
+- The card no longer passes through the package: `init()` answers the vault ticket and `pay()` takes the card token.
+- Every 3D payment is 3D Secure. The return route checks the hash of Parapos's post and calls `provision()` itself.
+- `payments.parapos_code` is `parapos_id`; statuses take Parapos's numbers and names (`PaymentStatus::NAMES`).
+
+### Added
+- `postAuth()` with a smaller amount, `cancel()`, `refund()`, `approvePool()`, `undoApprovePool()`, `seller()->create()` / `update()`.
+- `forPayment()` to work on an existing payment row.
+- `POST parapos/webhook` (`HandleWebhookAction`): verifies the Standard Webhooks signature and saves the status.
+- `new Parapos($config, $http)`: a client of your own for every service of the instance.
+
+### Removed
+- `addCard()`, `CardDataObject`, `CardRule`, `Enums\Card`, `card()`, `pos()`, `addDealerAmount()`, `auto_complete`,
+  `isTest`, `isMarketplace`, the three pre-auth cancel statuses, `PaymentBinMiddleware`, `PaymentPay3dMiddleware`.
+
 ## [4.0.0] - 2026-08-16
 See [UPGRADE.md](UPGRADE.md#upgrading-from-30-to-40) for step-by-step migration instructions.
 

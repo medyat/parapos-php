@@ -1,22 +1,7 @@
 <?php
 
 use MedyaT\Parapos\Config\Config;
-
-it('can test config signature', function () {
-
-    $service = new Config([
-        'secretKey' => 'A1',
-    ]);
-
-    $signature = $service->signature('https://api.parapos.com', 'hash');
-
-    expect($signature)
-        ->toBeString()
-        ->toBe(
-            hash_hmac('sha256', 'https://api.parapos.com'.'hash', 'A1')
-        );
-
-});
+use Tests\TestCustomPayment;
 
 it('can get api url with trailing slash uri', function () {
 
@@ -26,24 +11,7 @@ it('can get api url with trailing slash uri', function () {
 
     expect($config->getApiUrl('/bin/'))
         ->toBeString()
-        ->toBe('https://example.com/bin');
-
-});
-
-it('can get marketplace default value', function () {
-
-    $config = new Config;
-
-    expect($config->isMarketplace)
-        ->toBeFalse();
-
-});
-it('can get marketplace set value', function () {
-
-    $config = new Config(['isMarketplace' => true]);
-
-    expect($config->isMarketplace)
-        ->toBeTrue();
+        ->toBe('https://example.com/v1/bin');
 
 });
 
@@ -55,29 +23,7 @@ it('can get api url with no slash uri', function () {
 
     expect($config->getApiUrl('bin'))
         ->toBeString()
-        ->toBe('https://example.com/bin');
-
-});
-
-it('can get default test url with no slash uri', function () {
-
-    $config = new Config;
-
-    expect($config->getApiUrl('bin'))
-        ->toBeString()
-        ->toBe('https://test-api.parapos.com/bin');
-
-});
-
-it('can get default prod url with no slash uri', function () {
-
-    $config = new Config([
-        'isTest' => false,
-    ]);
-
-    expect($config->getApiUrl('bin'))
-        ->toBeString()
-        ->toBe('https://api.parapos.com/bin');
+        ->toBe('https://example.com/v1/bin');
 
 });
 
@@ -152,8 +98,8 @@ it('carries the payment model on the instance', function () {
 
     expect((new Config)->model)->toBeNull();
 
-    expect((new Config(['model' => \Tests\TestCustomPayment::class]))->model)
-        ->toBe(\Tests\TestCustomPayment::class);
+    expect((new Config(['model' => TestCustomPayment::class]))->model)
+        ->toBe(TestCustomPayment::class);
 
 });
 
@@ -184,5 +130,30 @@ it('still reads the global tenant when the key is absent entirely', function () 
 
     expect($config->getResponseUrl('abc'))
         ->toBe('https://example.com/parapos/response/abc/global-tenant');
+
+});
+
+it('signs a request with HMAC over the url, the api key, the random key and the body as sent', function () {
+
+    $config = new Config(['apiKey' => 'key-1', 'secretKey' => 'secret-1']);
+    $body = '{"amount":"1899.00","note":"ödeme/1"}';
+
+    expect($config->signature('https://parapos.test/v1/payment/pay', 'random-1', $body))
+        ->toBe(base64_encode(hash_hmac('sha256', 'https://parapos.test/v1/payment/pay'.'key-1'.'random-1'.$body, 'secret-1', true)));
+
+});
+
+it('computes the hash of the return post the way Parapos does', function () {
+
+    $config = new Config(['secretKey' => 'secret-1']);
+
+    expect($config->returnHash('pay-1', 'PROVISION_PENDING', 'ORDER-99'))
+        ->toBe(base64_encode(hash_hmac('sha256', 'pay-1.PROVISION_PENDING.ORDER-99', 'secret-1', true)));
+
+});
+
+it('refuses to build an address while the api url is not set', function () {
+
+    expect(fn () => (new Config)->getApiUrl('payment/init'))->toThrow(LogicException::class);
 
 });

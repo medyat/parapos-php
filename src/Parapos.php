@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace MedyaT\Parapos;
 
 use MedyaT\Parapos\Config\Config;
-use MedyaT\Parapos\Services\CardService;
+use MedyaT\Parapos\Config\Http;
 use MedyaT\Parapos\Services\PaymentService;
-use MedyaT\Parapos\Services\PosService;
+use MedyaT\Parapos\Services\SellerService;
 
 final class Parapos
 {
@@ -15,8 +15,9 @@ final class Parapos
 
     /**
      * @param  string[]|Config  $config
+     * @param  Http|null  $http  a client of your own for every service of this instance; a test passes a fake here
      */
-    public function __construct(array|Config $config = [])
+    public function __construct(array|Config $config = [], private readonly ?Http $http = null)
     {
         $this->config = $config instanceof Config
             ? $config
@@ -25,16 +26,11 @@ final class Parapos
 
     public function payment(): PaymentService
     {
-        return new PaymentService($this->config);
+        return new PaymentService($this->config, $this->http);
     }
 
-    public function card(): CardService
+    public function seller(): SellerService
     {
-        return new CardService($this->config);
-    }
-
-    public function pos(): PosService
-    {
-        return new PosService($this->config);
+        return new SellerService($this->config, $this->http);
     }
 }

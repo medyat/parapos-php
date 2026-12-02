@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace MedyaT\Parapos\Enums;
 
 enum Currency: string
@@ -8,8 +10,5 @@ enum Currency: string
     case USD = 'USD';
     case EUR = 'EUR';
     case GBP = 'GBP';
-    case RUB = 'RUB';
-    case AED = 'AED';
-    case SAR = 'SAR';
 
 }

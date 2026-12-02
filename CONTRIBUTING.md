@@ -8,7 +8,7 @@ Please review these guidelines before submitting any pull requests.
 1. Fork the project
 1. Create a new branch
 1. Code, test, commit and push
-1. Open a pull request detailing your changes. Make sure to follow the [template](.github/PULL_REQUEST_TEMPLATE.md)
+1. Open a pull request detailing your changes.
 
 ## Guidelines
 
@@ -44,4 +44,12 @@ composer test:types
 Unit tests:
 ```bash
 composer test:unit
+```
+
+## Checks run on your machine
+
+Nothing runs on GitHub. Set the hook up once per clone; it runs `composer test` (Rector, Pint, PHPStan, Pest) before every push and stops the push when a check fails:
+
+```bash
+git config core.hooksPath .githooks
 ```

@@ -2,21 +2,22 @@
 
 namespace MedyaT\Parapos\Config;
 
+use Illuminate\Database\Eloquent\Model;
+
 final class Config
 {
-    public const API_PROD = 'https://api.parapos.com';
+    /** The version of the merchant API this package speaks; it is part of every path */
+    public const string API_VERSION = 'v1';
 
-    public const API_TEST = 'https://test-api.parapos.com';
-
-    public bool $isTest = true;
-
-    public bool $isMarketplace = false;
-
+    /** Test and live payments share one address: the API key decides which they are */
     public string $apiUrl;
 
-    public string $apiKey;
+    public string $apiKey = '';
 
-    public string $secretKey;
+    public string $secretKey = '';
+
+    /** The `whsec_…` secret the panel shows for the webhook; empty refuses every webhook */
+    public string $webhookSecret = '';
 
     public string $language = 'tr';
 
@@ -30,7 +31,7 @@ final class Config
      */
     public ?string $response_url = null;
 
-    /** @var class-string<\Illuminate\Database\Eloquent\Model>|null */
+    /** @var class-string<Model>|null */
     public ?string $model = null;
 
     public ?string $tenant = null;
@@ -46,31 +47,14 @@ final class Config
      */
     private bool $tenantWasGiven = false;
 
-    private function setApiUrl(?string $url = null): void
-    {
-        if ($url) {
-            $this->apiUrl = rtrim($url, '/');
-
-            return;
-        }
-
-        $this->apiUrl = $this->isTest
-            ? self::API_TEST
-            : self::API_PROD;
-    }
-
     /**
      * @param  string[]  $arguments
      */
     public function __construct(array $arguments = [])
     {
 
-        if (isset($arguments['isTest'])) {
-            $this->isTest = (bool) $arguments['isTest'];
-        }
-
-        if (isset($arguments['isMarketplace'])) {
-            $this->isMarketplace = (bool) $arguments['isMarketplace'];
+        if (isset($arguments['webhookSecret'])) {
+            $this->webhookSecret = $arguments['webhookSecret'];
         }
         if (isset($arguments['apiKey'])) {
             $this->apiKey = $arguments['apiKey'];
@@ -85,7 +69,7 @@ final class Config
             $this->response_url = $arguments['response_url'];
         }
         if (isset($arguments['model'])) {
-            /** @var class-string<\Illuminate\Database\Eloquent\Model> $model */
+            /** @var class-string<Model> $model */
             $model = $arguments['model'];
             $this->model = $model;
         }
@@ -97,18 +81,36 @@ final class Config
             $this->appUrl = $arguments['appUrl'];
         }
 
-        $this->setApiUrl($arguments['apiUrl'] ?? null);
+        $this->apiUrl = rtrim((string) ($arguments['apiUrl'] ?? ''), '/');
 
     }
 
-    public function signature(string $url, string $hash): string
+    /**
+     * A request's signature (openapi-merchant.yaml, "Signing a request"): the body is the exact string that is sent
+     */
+    public function signature(string $url, string $randomKey, string $body): string
     {
-        return hash_hmac('sha256', $url.$hash, $this->secretKey);
+        return base64_encode(hash_hmac('sha256', $url.$this->apiKey.$randomKey.$body, $this->secretKey, true));
     }
 
+    /**
+     * The hash Parapos puts on the post that brings the customer back from 3D Secure
+     */
+    public function returnHash(string $paymentId, string $paymentStatus, string $trackingId): string
+    {
+        return base64_encode(hash_hmac('sha256', "{$paymentId}.{$paymentStatus}.{$trackingId}", $this->secretKey, true));
+    }
+
+    /**
+     * @return non-empty-string
+     */
     public function getApiUrl(string $uri): string
     {
-        return $this->apiUrl.'/'.trim($uri, '/');
+        if ($this->apiUrl === '') {
+            throw new \LogicException('Set parapos.apiUrl: the address of the Parapos API, without the version.');
+        }
+
+        return $this->apiUrl.'/'.self::API_VERSION.'/'.trim($uri, '/');
     }
 
     public function getResponseUrl(string $hash): string

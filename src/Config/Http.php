@@ -6,6 +6,8 @@ namespace MedyaT\Parapos\Config;
 
 use Closure;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
+use MedyaT\Parapos\Exceptions\ParaposException;
 
 final class Http
 {
@@ -101,12 +103,14 @@ final class Http
      */
     public function call(Model $payment, string $uri, string $method, array $headers, array $params = []): HttpResponse
     {
+        if ($method === '') {
+            throw new \InvalidArgumentException('An HTTP method is required.');
+        }
 
         $url = $this->config->getApiUrl($uri);
-
-        if (in_array($method, ['GET', 'DELETE'])) {
-            $url .= '?'.http_build_query($params);
-        }
+        // signed and sent as the same string: Parapos checks the signature over the bytes it receives
+        $body = in_array($method, ['POST', 'PUT']) ? json_encode($params, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';
+        $randomKey = (string) Str::uuid();
 
         $options = [
             CURLOPT_URL => $url,
@@ -117,17 +121,17 @@ final class Http
             CURLOPT_HTTPHEADER => [
                 'accept: application/json',
                 'content-type: application/json',
-                'authorization: Bearer '.$this->config->secretKey,
-                'x-auth-version: v1',
-                'x-client-version: parapos-php:1.0',
-                'x-auth-hash: '.$hash = uniqid('', true),
-                'x-auth-signature: '.$this->config->signature($url, $hash),
+                'accept-language: '.$this->config->language,
+                'x-client-version: parapos-php:5.0',
+                'x-api-key: '.$this->config->apiKey,
+                'x-random-key: '.$randomKey,
+                'authorization: Parapos '.$this->config->signature($url, $randomKey, $body),
                 ...$headers,
             ],
         ];
 
-        if (in_array($method, ['POST', 'PUT'])) {
-            $options[CURLOPT_POSTFIELDS] = json_encode($params, JSON_THROW_ON_ERROR);
+        if ($body !== '') {
+            $options[CURLOPT_POSTFIELDS] = $body;
         }
 
         $request = curl_init();
@@ -139,18 +143,16 @@ final class Http
         curl_setopt_array($request, $options);
 
         $response = curl_exec($request);
+        $error = curl_error($request);
+        $info = curl_getinfo($request);
 
         curl_close($request);
 
-        if ($response === false) {
-            throw new \Exception(curl_error($request), curl_errno($request));
-        }
-
         if (! is_string($response)) {
-            throw new \Exception('Response is not string');
+            // nothing came back: for a call that charges, the outcome is unknown
+            throw new ParaposException(['type' => ParaposException::URN.'connection_error', 'title' => $error, 'detail' => $error], 0);
         }
 
-        return new HttpResponse(payment: $payment, response: $response, headers: curl_getinfo($request));
-
+        return new HttpResponse(payment: $payment, response: $response, headers: $info);
     }
 }

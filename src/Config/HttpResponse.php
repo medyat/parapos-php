@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace MedyaT\Parapos\Config;
 
 use Illuminate\Database\Eloquent\Model;
@@ -19,14 +21,9 @@ final class HttpResponse implements \Stringable
      *
      * @throws \JsonException
      */
-    public function toArray()
+    public function toArray(): array
     {
-        $array = (array) json_decode($this->response, true, 512, JSON_THROW_ON_ERROR);
-
-        if (isset($array['data']) && is_array($array['data']) && isset($this->payment) && ! empty($this->payment->id)) {
-            $array['data']['payment_id'] = $this->payment->id;
-        }
-
-        return $array;
+        // a 204 has no body
+        return $this->response === '' ? [] : (array) json_decode($this->response, true, 512, JSON_THROW_ON_ERROR);
     }
 }

@@ -7,16 +7,19 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\View as ViewFactory;
 use MedyaT\Parapos\Contracts\PaymentStatus;
+use MedyaT\Parapos\Exceptions\ParaposException;
 use MedyaT\Parapos\Exceptions\VerifyResponseMiddlewareShouldBeImplemented;
 use MedyaT\Parapos\Middlewares\VerifyResponseMiddlewareInterface;
 use MedyaT\Parapos\Models\Payment;
+use MedyaT\Parapos\Parapos;
 
 /**
- * The bank's 3D callback handler. Extracted from the bundled route so a host
- * app can register a second callback — its own URI, its own route middleware,
- * its own payment model — by extending this class and overriding the accessors
- * below. That keeps two profiles apart without writing to global config, which
- * would leak between requests in a long-lived worker.
+ * Where the customer's browser lands after 3D Secure. Parapos posts `payment_id`, `tracking_id`, `payment_status`
+ * and `hash`; the post travels through the browser, so nothing in it is believed before the hash is checked, and
+ * the money moves only on the provision call made here.
+ *
+ * Extracted from the bundled route so a host app can register a second return route — its own URI, its own route
+ * middleware, its own payment model and Parapos profile — by extending this class and overriding the accessors below.
  */
 class HandleResponseAction
 {
@@ -28,17 +31,28 @@ class HandleResponseAction
          */
         /** @var Payment $payment */
         $payment = $this->resolvePayment($hash);
+        $parapos = $this->parapos();
 
-        $resultCode = $request->get('result_code');
-        $resultMessage = $request->get('result_message');
+        $paymentId = (string) $request->input('payment_id');
+        $paymentStatus = (string) $request->input('payment_status');
+        $expected = $parapos->config->returnHash($paymentId, $paymentStatus, (string) $request->input('tracking_id'));
 
-        if ($resultCode === 'OK' && $payment->is_pre_auth) {
-            $payment->status = PaymentStatus::PAYMENT_PRE_AUTHORIZED;
-        } elseif ($resultCode === 'OK') {
-            $payment->status = PaymentStatus::PAYMENT_SUCCESS;
-        } else {
-            $payment->status = PaymentStatus::PAYMENT_FAIL;
+        // a forged or foreign post changes nothing: the real one may still come
+        abort_unless($paymentId === $payment->parapos_id && hash_equals($expected, (string) $request->input('hash')), 403);
+
+        $resultMessage = null;
+
+        if ($paymentStatus === PaymentStatus::NAMES[PaymentStatus::PAYMENT_PROVISION_PENDING]) {
+            try {
+                $parapos->payment()->forPayment($payment)->provision();
+            } catch (ParaposException $e) {
+                // the refusal or the timeout is already saved on the payment
+                $resultMessage = $e->getMessage();
+            }
+        } elseif ($paymentStatus === PaymentStatus::NAMES[PaymentStatus::PAYMENT_FAILURE]) {
+            $payment->status = PaymentStatus::PAYMENT_FAILURE;
         }
+        // any other status: Parapos could not read the bank's answer; the payment stays as it is and the webhook settles it
 
         foreach ($this->responseMiddlewares() as $middlewareClass) {
             $middleware = new $middlewareClass;
@@ -53,7 +67,7 @@ class HandleResponseAction
         $payment->save();
 
         $finalResultCode = match ($payment->status) {
-            PaymentStatus::PAYMENT_SUCCESS, PaymentStatus::PAYMENT_PRE_AUTHORIZED => 'OK',
+            PaymentStatus::PAYMENT_SUCCESS, PaymentStatus::PAYMENT_POST_AUTH_PENDING => 'OK',
             default => 'FAIL',
         };
 
@@ -76,6 +90,14 @@ class HandleResponseAction
             ->firstOrFail();
 
         return $payment;
+    }
+
+    /**
+     * The profile whose secret key checks the hash and whose API key calls provision
+     */
+    protected function parapos(): Parapos
+    {
+        return app(Parapos::class);
     }
 
     /**

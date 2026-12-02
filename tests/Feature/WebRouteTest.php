@@ -1,6 +1,5 @@
 <?php
 
-use MedyaT\Parapos\Models\Payment;
 use Tests\TestLaravelMiddleware;
 
 it('can test web middleware', function () {
@@ -45,28 +44,8 @@ it('can test web two variables route', function () {
 
 });
 
-it('can test web route', function () {
+it('has the bundled return route under its configured address', function () {
 
-    $payment = new Payment;
-    $payment->response_hash = 'asd';
-    $payment->status = Payment::PAYMENT_PENDING;
-    $payment->save();
-
-    $route = config('parapos.response_url', 'parapos/response/{hash}');
-
-    expect($route)->toBe('parapos/response/{hash}/{tenant?}');
-
-    $this->post('/parapos/response/'.$payment->response_hash, [
-        'result_code' => '1024523049834095',
-        'result_message' => $message = 'this is fail message',
-    ])
-        ->assertSee('paymentResponse')
-        ->assertSee($message)
-        ->assertSee("'result_code': 'FAIL'", false)
-        ->assertOk();
-
-    $payment->refresh();
-
-    expect($payment->status)->toBe(Payment::PAYMENT_FAIL);
+    expect(config('parapos.response_url', 'parapos/response/{hash}'))->toBe('parapos/response/{hash}/{tenant?}');
 
 });

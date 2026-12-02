@@ -1,9 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace MedyaT\Parapos\Middlewares;
 
-use Illuminate\Http\Request;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 
 interface VerifyResponseMiddlewareInterface
 {

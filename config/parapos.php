@@ -1,5 +1,8 @@
 <?php
 
+use MedyaT\Parapos\Middlewares\VerifyResponseMiddleware;
+use MedyaT\Parapos\Models\Payment;
+
 return [
     /*
      * The Eloquent model backing the `payments` table. Point this at your own
@@ -7,7 +10,7 @@ return [
      * `use`s MedyaT\Parapos\Concerns\InteractsWithParaposPayment and
      * `implements` MedyaT\Parapos\Contracts\PaymentStatus.
      */
-    'model' => \MedyaT\Parapos\Models\Payment::class,
+    'model' => Payment::class,
 
     /*
      * Register the package's default (bigint) payments migration. Set to false
@@ -23,13 +26,22 @@ return [
      */
     'register_routes' => true,
 
-    'isTest' => false,
+    /*
+     * Where Parapos answers, without the version: the package adds /v1. Test and live
+     * payments share it; the API key decides which they are.
+     */
+    'apiUrl' => '',
     'apiKey' => '',
     'secretKey' => '',
+
+    /*
+     * The `whsec_…` secret the panel shows for the webhook. Parapos posts every
+     * change of a payment to `parapos/webhook`; without the secret each one is refused.
+     */
+    'webhookSecret' => '',
     'language' => 'tr',
-    'isMarketplace' => false,
     'response_middlewares' => [
-        \MedyaT\Parapos\Middlewares\VerifyResponseMiddleware::class,
+        VerifyResponseMiddleware::class,
     ],
     'route_middlewares' => [],
     'response_url' => 'parapos/response/{hash}/{tenant?}',

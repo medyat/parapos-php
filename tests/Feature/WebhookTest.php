@@ -79,3 +79,18 @@ it('acknowledges a payment it does not know, so Parapos stops sending it', funct
     deliver(['payment_id' => 'unknown', 'payment_status' => 'SUCCESS'])->assertNoContent();
 
 });
+
+it('ignores an event of the other environment, since one address receives both', function (string $key, string $environment, int $status) {
+
+    fakeParapos([], ['webhookSecret' => WEBHOOK_SECRET, 'apiKey' => $key]);
+    $payment = pendingPayment();
+
+    deliver(['payment_id' => $payment->parapos_id, 'payment_status' => 'SUCCESS', 'environment' => $environment])->assertNoContent();
+
+    expect((int) $payment->fresh()->status)->toBe($status);
+
+})->with([
+    'a test event at a live key' => ['pp_live_'.str_repeat('a', 32), 'TEST', PaymentStatus::PAYMENT_PENDING],
+    'a live event at a test key' => ['pp_test_'.str_repeat('a', 32), 'PRODUCTION', PaymentStatus::PAYMENT_PENDING],
+    'its own environment' => ['pp_test_'.str_repeat('a', 32), 'TEST', PaymentStatus::PAYMENT_SUCCESS],
+]);

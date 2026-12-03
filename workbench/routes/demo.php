@@ -13,7 +13,7 @@ $halves = fn (string $amount): array => [$half = bcdiv($amount, '2', 2), bcsub($
 /** A Parapos error as JSON, so the page can show its name */
 $problem = fn (ParaposException $e) => response()->json(['error' => $e->name ?: 'http_'.$e->status, 'status' => $e->status, 'message' => $e->getMessage(), 'problem' => $e->problem], 422);
 
-Route::view('/demo', 'demo::shop', ['vault' => env('VAULT_INGEST_URL', 'http://127.0.0.1:8080')]);
+Route::view('/demo', 'demo::shop');
 
 Route::post('/demo/init', function (Request $request, Parapos $parapos) use ($problem, $halves) {
     try {
@@ -23,7 +23,7 @@ Route::post('/demo/init', function (Request $request, Parapos $parapos) use ($pr
         return $problem($e);
     }
 
-    return ['id' => $service->payment->getKey(), 'ticket' => $init['ticket'], 'installments' => $init['installments']];
+    return ['id' => $service->payment->getKey(), 'ticket' => $init['ticket'], 'vault_url' => $init['vault_url'], 'installments' => $init['installments']];
 });
 
 Route::post('/demo/pay', function (Request $request, Parapos $parapos) use ($problem, $sellers, $halves) {

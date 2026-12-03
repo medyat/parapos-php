@@ -157,3 +157,13 @@ it('refuses to build an address while the api url is not set', function () {
     expect(fn () => (new Config)->getApiUrl('payment/init'))->toThrow(LogicException::class);
 
 });
+
+it('reads the environment the API key shows', function (string $key, ?string $environment) {
+
+    expect((new Config(['apiKey' => $key]))->environment())->toBe($environment);
+
+})->with([
+    'test' => ['pp_test_'.str_repeat('a', 32), 'TEST'],
+    'live' => ['pp_live_'.str_repeat('a', 32), 'PRODUCTION'],
+    'another form' => ['01a23d13-1249-70f9-a8b7-4cb9bbd39e87', null],
+]);

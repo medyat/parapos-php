@@ -81,7 +81,7 @@
             asked = { key: '', init: null } // a payment is paid once: the next try asks again
             log('1. init: payment ' + init.id + ', installments on offer: ' + init.installments.map((i) => i.installment + ' x (total ' + i.total_amount + ')').join(', '))
             // 2. the card goes straight to the vault with the ticket; a kept card is already there
-            const card = value('saved') ? { token: value('saved'), last4: number.slice(-4) } : await post(@json($vault) + '/v1/tokens', { card: { number, exp_month: Number(value('month')), exp_year: Number(value('year')), cvv: value('cvv'), holder_name: value('holder') } }, { Authorization: 'Bearer ' + init.ticket })
+            const card = value('saved') ? { token: value('saved'), last4: number.slice(-4) } : await post(init.vault_url + '/v1/tokens', { card: { number, exp_month: Number(value('month')), exp_year: Number(value('year')), cvv: value('cvv'), holder_name: value('holder') } }, { Authorization: 'Bearer ' + init.ticket })
             log('2. vault: token ' + card.token.slice(0, 9) + '…, last 4 ' + card.last4)
             // 3. our server pays with the token and the chosen installment
             const chosen = init.installments.find((i) => String(i.installment) === value('installment')) ?? init.installments[0]

@@ -20,6 +20,9 @@ For Parapos v2 only; 4.x stays for v1. See [UPGRADE.md](UPGRADE.md#upgrading-fro
 - `forPayment()` to work on an existing payment row.
 - `POST parapos/webhook` (`HandleWebhookAction`): verifies the Standard Webhooks signature and saves the status.
 - `new Parapos($config, $http)`: a client of your own for every service of the instance.
+- One webhook address for test and live: the webhook route drops an event whose `environment` is not its own key's
+  (`pp_test_…` / `pp_live_…`, `Config::environment()`). `init()` answers the vault's address (`vault_url`): an app
+  needs no vault setting.
 
 ### Removed
 - `addCard()`, `CardDataObject`, `CardRule`, `Enums\Card`, `card()`, `pos()`, `addDealerAmount()`, `auto_complete`,

@@ -35,6 +35,10 @@ in the panel:
 | `POST parapos/response/{hash}/{tenant?}` | the customer's browser, coming back from 3D Secure |
 | `POST parapos/webhook` | Parapos, on every change of a payment |
 
+One webhook address receives the events of test and live keys alike; each says its `environment`. The webhook route
+drops an event of the other environment than its own key's (`pp_test_…` or `pp_live_…`), so a test payment never
+touches a live order. An app that handles webhooks itself must do the same.
+
 ## A payment, step by step
 
 ```php
@@ -50,11 +54,12 @@ $init = $service->init(bin: '45438800');
 $payment = $service->payment;
 // $init['installments'] => [['installment' => 3, 'monthly_amount' => '650.00', 'total_amount' => '1950.00', 'ratio' => '2.69'], …]
 // $init['ticket']       => for step 2
+// $init['vault_url']    => where the browser sends the card in step 2; nothing to configure
 ```
 
 ```js
 // 2. In the browser: send the card to the vault with the ticket. Your server never sees it.
-const response = await fetch(VAULT_URL + '/v1/tokens', {
+const response = await fetch(vault_url + '/v1/tokens', { // vault_url and ticket from init's answer
   method: 'POST',
   headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ticket },
   body: JSON.stringify({ card: { number, exp_month, exp_year, cvv, holder_name } }),
@@ -198,10 +203,10 @@ Set `'register_routes' => false` if you would rather register every route yourse
 
 `workbench/` holds a one-page demo shop that walks the whole flow with this package: init, the card to the vault,
 pay, 3D Secure, the return route and provision. It is loaded only by `vendor/bin/testbench`, never by an application
-that installs the package. With a Parapos to talk to and a vault's browser address:
+that installs the package. With a Parapos to talk to (the vault's address comes in init's answer):
 
 ```bash
-export PARAPOS_API_URL=… PARAPOS_API_KEY=… PARAPOS_SECRET_KEY=… VAULT_INGEST_URL=…
+export PARAPOS_API_URL=… PARAPOS_API_KEY=… PARAPOS_SECRET_KEY=…
 export APP_URL=http://127.0.0.1:8000 DB_CONNECTION=sqlite
 vendor/bin/testbench package:create-sqlite-db && vendor/bin/testbench migrate
 vendor/bin/testbench serve --host=127.0.0.1 --port=8000   # then open http://127.0.0.1:8000/demo

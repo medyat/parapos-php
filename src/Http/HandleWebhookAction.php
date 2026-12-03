@@ -36,6 +36,13 @@ class HandleWebhookAction
         abort_unless($signed, 401);
 
         $data = (array) $request->input('data');
+
+        // one webhook address receives test and live events: a test payment must never touch a live order
+        $environment = $parapos->config->environment();
+        if ($environment !== null && isset($data['environment']) && $data['environment'] !== $environment) {
+            return new Response(status: 204);
+        }
+
         $model = $this->model();
         $payment = $model::query()->where('parapos_id', (string) ($data['payment_id'] ?? ''))->first();
 

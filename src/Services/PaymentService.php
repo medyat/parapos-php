@@ -77,7 +77,8 @@ final class PaymentService extends Service
 
     /**
      * Start the payment at Parapos for a card's first 8 digits. Answers the card's kind, the `installments` on offer
-     * (each with the `total_amount` to pay) and the `ticket` the browser needs to send the card to the vault.
+     * (each with the `total_amount` to pay), the `ticket` the browser needs to send the card to the vault and the
+     * vault's address, `vault_url` (the browser posts to `{vault_url}/v1/tokens`).
      *
      * @param  string[]  $sub_amounts  a marketplace payment's shares
      * @return mixed[]

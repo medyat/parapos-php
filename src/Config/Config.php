@@ -134,4 +134,17 @@ final class Config
 
         return $app_url.'/'.$response_url;
     }
+
+    /**
+     * The environment the API key shows (`pp_test_…` → TEST, `pp_live_…` → PRODUCTION); null for a key of another
+     * form. Parapos's stored environment decides; the prefix only shows it.
+     */
+    public function environment(): ?string
+    {
+        return match (true) {
+            str_starts_with($this->apiKey, 'pp_test_') => 'TEST',
+            str_starts_with($this->apiKey, 'pp_live_') => 'PRODUCTION',
+            default => null,
+        };
+    }
 }

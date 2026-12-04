@@ -4,8 +4,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
-## [5.0.0] - unreleased
-For Parapos v2 only; 4.x stays for v1. See [UPGRADE.md](UPGRADE.md#upgrading-from-40-to-50).
+## [5.0.2] - 2026-12-04
+### Added
+- One webhook address for test and live: the webhook route drops an event whose `environment` is not its own key's
+  (`pp_test_…` / `pp_live_…`, `Config::environment()`). `init()` answers the vault's address (`vault_url`): an app
+  needs no vault setting.
+
+## [5.0.1] - 2026-12-02
+The first release for Parapos v2 (a 5.0.0 tag made by mistake on the 4.0.0 commit was removed); 4.x stays for v1. See [UPGRADE.md](UPGRADE.md#upgrading-from-40-to-50).
 
 ### Changed
 - Requires PHP 8.3 and Laravel 11, 12 or 13 (4.x: PHP 8.2, Laravel 10 to 13).
@@ -20,9 +26,6 @@ For Parapos v2 only; 4.x stays for v1. See [UPGRADE.md](UPGRADE.md#upgrading-fro
 - `forPayment()` to work on an existing payment row.
 - `POST parapos/webhook` (`HandleWebhookAction`): verifies the Standard Webhooks signature and saves the status.
 - `new Parapos($config, $http)`: a client of your own for every service of the instance.
-- One webhook address for test and live: the webhook route drops an event whose `environment` is not its own key's
-  (`pp_test_…` / `pp_live_…`, `Config::environment()`). `init()` answers the vault's address (`vault_url`): an app
-  needs no vault setting.
 
 ### Removed
 - `addCard()`, `CardDataObject`, `CardRule`, `Enums\Card`, `card()`, `pos()`, `addDealerAmount()`, `auto_complete`,

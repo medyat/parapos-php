@@ -76,6 +76,7 @@ class HandleResponseAction
             'hash' => $payment->response_hash,
             'result_code' => $finalResultCode,
             'result_message' => $payment->result_message ?? $resultMessage,
+            'return_url' => $this->returnUrl($payment, $finalResultCode),
         ]);
     }
 
@@ -120,6 +121,26 @@ class HandleResponseAction
         $middlewares = config('parapos.response_middlewares', []);
 
         return $middlewares;
+    }
+
+    /**
+     * Where the browser goes when the 3D page took the whole tab (no iframe, no WebView). `parapos.return_url` is a
+     * template: `{id}`, `{hash}` (the payment's `response_hash`) and `{result}` (`OK` / `FAIL`) are filled in. Null
+     * keeps the browser on this page. A host app overrides this to build the address per payment.
+     */
+    protected function returnUrl(Model $payment, string $resultCode): ?string
+    {
+        $template = config('parapos.return_url');
+
+        if (! is_string($template) || $template === '') {
+            return null;
+        }
+
+        return strtr($template, [
+            '{id}' => rawurlencode((string) $payment->getKey()),
+            '{hash}' => rawurlencode((string) $payment->getAttribute('response_hash')),
+            '{result}' => $resultCode,
+        ]);
     }
 
     protected function view(): string

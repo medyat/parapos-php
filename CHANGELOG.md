@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [5.0.3] - 2026-12-04
+### Added
+- The 3D return page works when the bank's page took the whole tab: with no iframe and no app WebView to tell, it goes
+  to `parapos.return_url` (`{id}`, `{hash}`, `{result}` filled in; `HandleResponseAction::returnUrl()` to build it per
+  payment). Null keeps the old page.
+
+### Fixed
+- The return page writes its values as escaped JSON: a bank message with a quote or `</script>` no longer breaks the
+  page or runs in it. The message (`type: paymentResponse`, `id`, `hash`, `result_code`, `result_message`) is unchanged.
+
 ## [5.0.2] - 2026-12-04
 ### Added
 - One webhook address for test and live: the webhook route drops an event whose `environment` is not its own key's

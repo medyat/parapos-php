@@ -45,6 +45,12 @@ return [
     ],
     'route_middlewares' => [],
     'response_url' => 'parapos/response/{hash}/{tenant?}',
+    /*
+     * Where the browser goes after 3D Secure when the bank's page took the whole tab instead of staying in your iframe
+     * or the app's WebView: `{id}`, `{hash}` and `{result}` (OK / FAIL) are filled in. Null leaves it on the response
+     * page. Example: 'https://shop.test/payments/{id}/{hash}'.
+     */
+    'return_url' => null,
     'view' => 'parapos::response',
     'tenant' => null,
 ];

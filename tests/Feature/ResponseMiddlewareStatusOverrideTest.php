@@ -53,8 +53,8 @@ it('shows FAIL when a response middleware downgrades a charged payment', functio
     expect($payment->status)->toBe(Payment::PAYMENT_FAILURE);
 
     // the page is what gets postMessage'd to the parent window: it must say what was saved
-    $response->assertSee("'result_code': 'FAIL'", false);
-    $response->assertDontSee("'result_code': 'OK'", false);
+    $response->assertSee('"result_code":"FAIL"', false);
+    $response->assertDontSee('"result_code":"OK"', false);
 
 })->with(['SUCCESS', 'POST_AUTH_PENDING']);
 
@@ -63,7 +63,7 @@ it('shows OK when a response middleware leaves a charged payment as it is', func
     [$response, $payment] = returnAfterProvision([NoopResponseMiddleware::class], [200, ['payment_status' => $charged]]);
 
     expect($payment->status)->toBe($status);
-    $response->assertSee("'result_code': 'OK'", false);
+    $response->assertSee('"result_code":"OK"', false);
 
 })->with([['SUCCESS', Payment::PAYMENT_SUCCESS], ['POST_AUTH_PENDING', Payment::PAYMENT_POST_AUTH_PENDING]]);
 
@@ -74,7 +74,7 @@ it('shows the message a response middleware sets', function () {
     expect($payment->status)->toBe(Payment::PAYMENT_FAILURE)
         ->and($payment->result_message)->toBe('Kart Sahibine Açık Olmayan İşlem');
 
-    $response->assertSee("'result_code': 'FAIL'", false);
-    $response->assertSee("'result_message': 'Kart Sahibine Açık Olmayan İşlem'", false);
+    $response->assertSee('"result_code":"FAIL"', false);
+    $response->assertSee('"result_message":"Kart Sahibine Açık Olmayan İşlem"', false);
 
 });

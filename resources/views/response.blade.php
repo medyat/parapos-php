@@ -1,6 +1,20 @@
 <?php
-header("Cache-Control: no-cache");
-$result_message = !empty($result_message) ? $result_message : "";
+header('Cache-Control: no-cache');
+
+/*
+ * The bank's 3D page may land here inside an iframe, inside a mobile app's WebView (or an iframe within it), or as
+ * the whole tab (an ACS page that posts to `_top`). The message is the same everywhere; only where it goes differs.
+ * Values are JSON-encoded with HTML characters escaped, so a bank's message cannot close the script.
+ */
+$message = [
+    'type' => 'paymentResponse',
+    'id' => (string) ($id ?? ''),
+    'hash' => (string) ($hash ?? ''),
+    'result_message' => (string) ($result_message ?? ''),
+    'result_code' => (string) ($result_code ?? 'FAIL'),
+];
+$flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+$returnUrl = isset($return_url) && is_string($return_url) && $return_url !== '' ? $return_url : null;
 ?><!DOCTYPE html>
 <html lang=tr>
 <head>
@@ -15,24 +29,30 @@ $result_message = !empty($result_message) ? $result_message : "";
 </head>
 <body>
 <div>Parapos Response</div>
+<?php if ($returnUrl !== null) { ?>
+<noscript><a href="<?php echo e($returnUrl); ?>"><?php echo e($returnUrl); ?></a></noscript>
+<?php } ?>
 <script>
-    var message = {
-        'type': 'paymentResponse',
-        'id': '<?php if (isset($id)) echo $id; ?>',
-        'hash': '<?php if (isset($hash)) echo $hash; ?>',
-        'result_message': '<?php if (isset($result_message)) echo $result_message; ?>',
-        'result_code': '<?php echo isset($result_code) ? $result_code : 'FAIL'; ?>'
-    };
+    var message = <?php echo json_encode($message, $flags); ?>;
+    var returnUrl = <?php echo json_encode($returnUrl, $flags); ?>;
 
+    window.addEventListener('load', function () {
+        var told = false;
 
-    window.addEventListener('load', (event) => {
-        if (typeof window.parent === 'object')
-            if (typeof window.parent.postMessage === 'function')
-                window.parent.postMessage(message, "*");
+        // In an iframe: the page that opened the 3D step shows the result.
+        if (window.parent && window.parent !== window && typeof window.parent.postMessage === 'function') {
+            window.parent.postMessage(message, '*');
+            told = true;
+        }
 
-        if (typeof window.ReactNativeWebView === 'object')
-            if (typeof window.ReactNativeWebView.postMessage === 'function')
-                window.ReactNativeWebView.postMessage(JSON.stringify(message));
+        // In a mobile app's WebView: the app reads the result from its bridge.
+        if (typeof window.ReactNativeWebView === 'object' && typeof window.ReactNativeWebView.postMessage === 'function') {
+            window.ReactNativeWebView.postMessage(JSON.stringify(message));
+            told = true;
+        }
+
+        // The whole tab of a browser: no page is left to tell, so it goes to the host app's result page.
+        if (!told && returnUrl) window.location.replace(returnUrl);
     });
 </script>
 </body>

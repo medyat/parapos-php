@@ -75,7 +75,10 @@ return redirect()->away($result['next_action']['url']);
 
 // 4. The customer comes back to parapos/response/{hash}. The package checks the hash of the post, calls
 //    provision, saves the status and renders the result page (config('parapos.view')), which posts
-//    { type: 'paymentResponse', id, hash, result_code: 'OK' | 'FAIL', result_message } to the parent window.
+//    { type: 'paymentResponse', id, hash, result_code: 'OK' | 'FAIL', result_message } to the parent window
+//    (an iframe) and to window.ReactNativeWebView (a mobile app). When the bank's page took the whole tab,
+//    neither is there: the page goes to config('parapos.return_url'), e.g.
+//    'https://shop.test/payments/{id}/{hash}?result={result}' (null: it stays on the page).
 ```
 
 Later, on a payment row of yours:

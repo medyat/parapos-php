@@ -102,6 +102,10 @@ $service->checkStatus();                    // ask Parapos where the payment sta
 
 $sellerId = $parapos->seller()->create([...]);   // marketplace sellers; pay(sellers: [...]) names them
 $parapos->seller()->update($sellerId, ['email' => '…']);
+
+// set the webhook from your own system instead of the Parapos panel; store the secret, it is answered once.
+// A 409 ParaposException named webhook_address_taken means another address is set: replace: true takes it over
+$secret = $parapos->webhook()->set(route('parapos.webhook'))['secret'];
 ```
 
 ## Statuses

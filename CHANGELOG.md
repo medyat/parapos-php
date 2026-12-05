@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [5.3.0] - 2026-12-06
+### Added
+- `Parapos::webhook()->set($url, replace: false)` asks Parapos's new `webhook/set`: it sets where `payment.updated`
+  goes, turns the webhook on and answers the new signing secret once, so nobody copies an address and a secret from
+  the Parapos panel. Another address already set is a 409 `ParaposException` named `webhook_address_taken` with that
+  address in `problem['webhook_url']`; `replace: true` takes it over.
+
 ## [5.2.0] - 2026-12-05
 ### Added
 - `PaymentService::installments()` asks Parapos's new `payment/installments`: the card's kind and the installments on

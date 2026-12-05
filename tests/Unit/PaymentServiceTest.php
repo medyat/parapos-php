@@ -256,3 +256,35 @@ it('has the numbers Parapos uses for a status', function () {
     expect(PaymentStatus::NAMES)->toBe([1 => 'PENDING', 2 => 'FAILURE', 3 => 'SUCCESS', 4 => 'PROVISION_PENDING', 5 => 'POST_AUTH_PENDING', 6 => 'EXPIRED', 7 => 'TIMEOUT', 8 => 'CANCELED']);
 
 });
+
+it('sets the webhook address and answers the secret Parapos made', function () {
+
+    $parapos = fakeParapos([[200, ['url' => 'https://shop.test/parapos/webhook', 'enabled' => true, 'secret' => 'whsec_new']]]);
+
+    $result = $parapos->webhook()->set('https://shop.test/parapos/webhook');
+
+    expect(sent($parapos))->toBe([['uri' => 'webhook/set', 'method' => 'POST', 'params' => ['url' => 'https://shop.test/parapos/webhook']]])
+        ->and($result['secret'])->toBe('whsec_new');
+
+});
+
+it('says which address is in the way, and replaces it only when asked', function () {
+
+    $parapos = fakeParapos([
+        [409, ['type' => 'urn:parapos:problem:webhook_address_taken', 'webhook_url' => 'https://other.test/hook']],
+        [200, ['secret' => 'whsec_new']],
+    ]);
+
+    try {
+        $parapos->webhook()->set('https://shop.test/parapos/webhook');
+        $this->fail('no exception');
+    } catch (ParaposException $exception) {
+        expect($exception->name)->toBe('webhook_address_taken')
+            ->and($exception->problem['webhook_url'])->toBe('https://other.test/hook');
+    }
+
+    $parapos->webhook()->set('https://shop.test/parapos/webhook', replace: true);
+
+    expect(sent($parapos)[1]['params'])->toBe(['url' => 'https://shop.test/parapos/webhook', 'replace' => true]);
+
+});

@@ -8,6 +8,7 @@ use MedyaT\Parapos\Config\Config;
 use MedyaT\Parapos\Config\Http;
 use MedyaT\Parapos\Services\PaymentService;
 use MedyaT\Parapos\Services\SellerService;
+use MedyaT\Parapos\Services\WebhookService;
 
 final class Parapos
 {
@@ -32,5 +33,10 @@ final class Parapos
     public function seller(): SellerService
     {
         return new SellerService($this->config, $this->http);
+    }
+
+    public function webhook(): WebhookService
+    {
+        return new WebhookService($this->config, $this->http);
     }
 }

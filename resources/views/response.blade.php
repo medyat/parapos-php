@@ -12,6 +12,10 @@ $message = [
     'hash' => (string) ($hash ?? ''),
     'result_message' => (string) ($result_message ?? ''),
     'result_code' => (string) ($result_code ?? 'FAIL'),
+    // the PaymentStatus number: FAIL with 7 (timeout) is "not known yet, do not charge again", not a refusal
+    'status' => (int) ($status ?? 0),
+    // on a failure, who failed it and its code ("PROVIDER:51", "PARAPOS:timeout_error"); empty when not known
+    'response_code' => (string) ($response_code ?? ''),
 ];
 $flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
 $returnUrl = isset($return_url) && is_string($return_url) && $return_url !== '' ? $return_url : null;

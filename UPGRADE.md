@@ -1,5 +1,15 @@
 # Upgrade Guide
 
+## Upgrading from 5.0 to 5.1
+
+- `HandleResponseAction::resolvePayment()` no longer filters on `PAYMENT_PENDING`: a return for a settled payment is
+  answered with the result page. A class that extends the action and acts on the payment before calling
+  `parent::__invoke()` must check `$payment->status === PaymentStatus::PAYMENT_PENDING` itself.
+- `response_middlewares` now also run from the webhook, when it settles a payment as paid. The request they receive is
+  then Parapos's delivery, not the customer's return post. A second profile's webhook class overrides
+  `responseMiddlewares()` as its return class does.
+- Give each tenant its own webhook address where the return address has one: `parapos/webhook/{tenant}`.
+
 ## Upgrading from 4.0 to 5.0
 
 5.0 is for applications moving to Parapos v2. An application that stays on v1 stays on 4.x: 5.0 cannot talk to v1.

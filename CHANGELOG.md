@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [5.1.0] - 2026-12-05
+### Added
+- A webhook that settles a payment as paid (a timeout that went through, a customer who never came back) runs the
+  host's `response_middlewares`, as the return route does. Of the return route and the webhook, exactly one runs them
+  for a payment.
+- The webhook route takes the tenant, like the return route: `parapos/webhook/{tenant?}`.
+- The result page's message carries `status`, the `PaymentStatus` number: `FAIL` with 7 (timeout) means the outcome is
+  not known yet, so the host page can tell the customer to wait instead of paying again.
+- A failed payment's `response_code` says who failed it and with which code (`PROVIDER:51`, `PARAPOS:timeout_error`),
+  from the webhook, `checkStatus()` and the return route, which now asks Parapos why a 3D Secure failed (one GET). The
+  result page's message carries it, so the host can tell "the bank refused" from "the bank was never reached".
+
+### Changed
+- A return for a payment that is no longer pending (the webhook came first, the post is repeated) shows where the
+  payment stands instead of answering 404; nothing is charged. `HandleResponseAction::resolvePayment()` therefore
+  finds the payment in any status: see [UPGRADE.md](UPGRADE.md#upgrading-from-50-to-51).
+- The webhook leaves `PROVISION_PENDING` to the return route and does not save it.
+
 ## [5.0.3] - 2026-12-04
 ### Added
 - The 3D return page works when the bank's page took the whole tab: with no iframe and no app WebView to tell, it goes

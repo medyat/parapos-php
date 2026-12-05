@@ -33,6 +33,32 @@ it('starts a payment for a bin and keeps what Parapos answered', function () {
 
 });
 
+it('asks what a card may pay with without saving a payment', function () {
+
+    $parapos = fakeParapos([[200, ['bin' => '45438800', 'card_code' => 'bonus', 'installments' => [['installment' => 1, 'total_amount' => '1899.00']]]]]);
+
+    $result = $parapos->payment()->installments(bin: '45438800', amount: '1899.00');
+
+    expect(sent($parapos))->toBe([['uri' => 'payment/installments', 'method' => 'POST', 'params' => [
+        'bin' => '45438800',
+        'amount' => '1899.00',
+        'currency' => 'TRY',
+    ]]])
+        ->and($result['installments'][0]['total_amount'])->toBe('1899.00')
+        ->and(Payment::count())->toBe(0);
+
+});
+
+it('sends a marketplace\'s shares and the currency with the installment question', function () {
+
+    $parapos = fakeParapos([[200, ['installments' => []]]]);
+
+    $parapos->payment()->installments(bin: '45438800', amount: '100.00', currency: 'USD', sub_amounts: ['60.00', '40.00']);
+
+    expect(sent($parapos)[0]['params'])->toBe(['bin' => '45438800', 'amount' => '100.00', 'currency' => 'USD', 'sub_amounts' => ['60.00', '40.00']]);
+
+});
+
 it('uses its own reference as the tracking id when the host gives none, and sends a marketplace\'s shares', function () {
 
     $parapos = fakeParapos([[200, ['payment_id' => PARAPOS_ID]]]);

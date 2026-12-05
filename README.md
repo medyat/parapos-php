@@ -47,12 +47,17 @@ use MedyaT\Parapos\Parapos;
 
 $parapos = app(Parapos::class);
 
-// 1. The customer typed the card's first 8 digits: ask what the card may pay with.
-//    This saves a row in `payments` and answers the installments on offer and a ticket.
+// 0. The customer typed the card's first 8 digits: ask what the card may pay with.
+//    Nothing is saved and no payment starts at Parapos, so ask it as often as the card changes.
+$offer = $parapos->payment()->installments(bin: '45438800', amount: '1899.00');
+// $offer['installments'] => [['installment' => 3, 'monthly_amount' => '650.00', 'total_amount' => '1950.00', 'ratio' => '2.69'], …]
+
+// 1. The customer pressed "pay": start the payment. This saves a row in `payments` and answers a ticket that lives
+//    15 minutes, and the installments again: if the chosen one's total changed since step 0, show the new one first.
 $service = $parapos->payment()->addPayment(client_ip: $request->ip(), amount: '1899.00', request_code: 'ORDER-99');
 $init = $service->init(bin: '45438800');
 $payment = $service->payment;
-// $init['installments'] => [['installment' => 3, 'monthly_amount' => '650.00', 'total_amount' => '1950.00', 'ratio' => '2.69'], …]
+// $init['installments'] => as in step 0
 // $init['ticket']       => for step 2
 // $init['vault_url']    => where the browser sends the card in step 2; nothing to configure
 ```

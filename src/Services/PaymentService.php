@@ -79,7 +79,25 @@ final class PaymentService extends Service
     }
 
     /**
-     * Start the payment at Parapos for a card's first 8 digits. Answers the card's kind, the `installments` on offer
+     * What a card may pay with, for its first 8 digits and an amount: the card's kind and the `installments` on offer.
+     * Starts no payment and saves no row: ask it while the customer types the card, and call init() when they pay.
+     *
+     * @param  string[]  $sub_amounts  a marketplace payment's shares
+     * @return mixed[]
+     */
+    public function installments(string $bin, string $amount, string $currency = 'TRY', array $sub_amounts = []): array
+    {
+        return $this->send('POST', 'payment/installments', [
+            'bin' => $bin,
+            'amount' => $amount,
+            'currency' => $currency,
+            ...($sub_amounts === [] ? [] : ['sub_amounts' => $sub_amounts]),
+        ]);
+    }
+
+    /**
+     * Start the payment at Parapos for a card's first 8 digits, when the customer pays: every call is a new payment at
+     * Parapos, and the ticket lives 15 minutes. Answers the card's kind, the `installments` on offer
      * (each with the `total_amount` to pay), the `ticket` the browser needs to send the card to the vault and the
      * vault's address, `vault_url` (the browser posts to `{vault_url}/v1/tokens`).
      *

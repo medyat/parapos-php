@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [5.2.0] - 2026-12-05
+### Added
+- `PaymentService::installments()` asks Parapos's new `payment/installments`: the card's kind and the installments on
+  offer for its first 8 digits and an amount, without starting a payment or saving a row. Ask it while the customer
+  types the card and call `init()` only when they pay: every `init()` is a payment in the Parapos panel, and its
+  vault ticket lives 15 minutes.
+
 ## [5.1.0] - 2026-12-05
 ### Added
 - A webhook that settles a payment as paid (a timeout that went through, a customer who never came back) runs the

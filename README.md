@@ -33,7 +33,7 @@ in the panel:
 | Route | Who posts to it |
 |---|---|
 | `POST parapos/response/{hash}/{tenant?}` | the customer's browser, coming back from 3D Secure |
-| `POST parapos/webhook` | Parapos, on every change of a payment |
+| `POST parapos/webhook/{tenant?}` | Parapos, on every change of a payment |
 
 One webhook address receives the events of test and live keys alike; each says its `environment`. The webhook route
 drops an event of the other environment than its own key's (`pp_test_…` or `pp_live_…`), so a test payment never
@@ -75,7 +75,7 @@ return redirect()->away($result['next_action']['url']);
 
 // 4. The customer comes back to parapos/response/{hash}. The package checks the hash of the post, calls
 //    provision, saves the status and renders the result page (config('parapos.view')), which posts
-//    { type: 'paymentResponse', id, hash, result_code: 'OK' | 'FAIL', result_message } to the parent window
+//    { type: 'paymentResponse', id, hash, result_code: 'OK' | 'FAIL', result_message, status, response_code } to the parent window
 //    (an iframe) and to window.ReactNativeWebView (a mobile app). When the bank's page took the whole tab,
 //    neither is there: the page goes to config('parapos.return_url'), e.g.
 //    'https://shop.test/payments/{id}/{hash}?result={result}' (null: it stays on the page).
@@ -115,7 +115,8 @@ $parapos->seller()->update($sellerId, ['email' => '…']);
 | 8 | `PAYMENT_CANCELED` | a pre-authorisation given back by `cancel()` before any capture: nothing was charged |
 
 **Never charge a `PAYMENT_TIMEOUT` payment again.** Parapos asks the bank and settles it; the webhook then saves
-the result, and `checkStatus()` asks on demand.
+the result, and `checkStatus()` asks on demand. A webhook that settles a payment as paid runs your
+`response_middlewares`, as the return route does; only one of the two runs them for a payment.
 
 ## Errors
 

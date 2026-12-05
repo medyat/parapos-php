@@ -8,6 +8,6 @@ Route::post('parapos/response/{hash}/{tenant?}', HandleResponseAction::class)
     ->middleware('parapos-middleware')
     ->name('parapos.response');
 
-Route::post('parapos/webhook', HandleWebhookAction::class)
+Route::post('parapos/webhook/{tenant?}', HandleWebhookAction::class)
     ->middleware('parapos-middleware')
     ->name('parapos.webhook');

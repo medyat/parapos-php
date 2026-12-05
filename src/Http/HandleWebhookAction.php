@@ -5,6 +5,8 @@ namespace MedyaT\Parapos\Http;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use MedyaT\Parapos\Concerns\RunsResponseMiddlewares;
+use MedyaT\Parapos\Contracts\PaymentStatus;
 use MedyaT\Parapos\Models\Payment;
 use MedyaT\Parapos\Parapos;
 
@@ -12,10 +14,16 @@ use MedyaT\Parapos\Parapos;
  * Parapos's `payment.updated` webhook: every change of a payment, including the ones nobody called for (a timeout
  * that settled, an expiry). Signed as Standard Webhooks (standardwebhooks.com).
  *
- * A host app with a second profile extends this class and overrides parapos() and model(), as with the return route.
+ * A delivery that settles a payment as paid runs the host's `response_middlewares`, as the return route does; only
+ * one of the two runs them for a payment.
+ *
+ * A host app with a second profile extends this class and overrides parapos(), model() and responseMiddlewares(), as
+ * with the return route.
  */
 class HandleWebhookAction
 {
+    use RunsResponseMiddlewares;
+
     /** How old a delivery may be, in seconds: an older one may be a replay */
     private const int TOLERANCE = 300;
 
@@ -47,8 +55,16 @@ class HandleWebhookAction
         $payment = $model::query()->where('parapos_id', (string) ($data['payment_id'] ?? ''))->first();
 
         // an unknown payment is still acknowledged, or Parapos would keep sending it
-        if ($payment instanceof Model) {
-            $parapos->payment()->forPayment($payment)->remember($data);
+        // "3D Secure passed" is the return route's to act on: saved here, it would no longer find its pending payment
+        if ($payment instanceof Model && ($data['payment_status'] ?? null) !== PaymentStatus::NAMES[PaymentStatus::PAYMENT_PROVISION_PENDING]) {
+            $service = $parapos->payment()->forPayment($payment);
+            $service->remember($data);
+
+            // settled as paid by this delivery (a timeout that went through, a customer who never came back)
+            if ($service->paidNow) {
+                $this->runResponseMiddlewares($request, $payment);
+                $payment->save();
+            }
         }
 
         return new Response(status: 204);

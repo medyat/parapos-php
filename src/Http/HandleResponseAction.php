@@ -6,10 +6,9 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\View as ViewFactory;
+use MedyaT\Parapos\Concerns\RunsResponseMiddlewares;
 use MedyaT\Parapos\Contracts\PaymentStatus;
 use MedyaT\Parapos\Exceptions\ParaposException;
-use MedyaT\Parapos\Exceptions\VerifyResponseMiddlewareShouldBeImplemented;
-use MedyaT\Parapos\Middlewares\VerifyResponseMiddlewareInterface;
 use MedyaT\Parapos\Models\Payment;
 use MedyaT\Parapos\Parapos;
 
@@ -23,6 +22,8 @@ use MedyaT\Parapos\Parapos;
  */
 class HandleResponseAction
 {
+    use RunsResponseMiddlewares;
+
     public function __invoke(Request $request, string $hash, ?string $tenant = null): View
     {
         /*
@@ -42,29 +43,38 @@ class HandleResponseAction
 
         $resultMessage = null;
 
-        if ($paymentStatus === PaymentStatus::NAMES[PaymentStatus::PAYMENT_PROVISION_PENDING]) {
-            try {
-                $parapos->payment()->forPayment($payment)->provision();
-            } catch (ParaposException $e) {
-                // the refusal or the timeout is already saved on the payment
-                $resultMessage = $e->getMessage();
+        // a return for a payment already settled (the webhook came first, or the post is repeated) only shows where it stands
+        if ($payment->status === PaymentStatus::PAYMENT_PENDING) {
+            $service = $parapos->payment()->forPayment($payment);
+
+            if ($paymentStatus === PaymentStatus::NAMES[PaymentStatus::PAYMENT_PROVISION_PENDING]) {
+                try {
+                    $service->provision();
+                } catch (ParaposException $e) {
+                    // the refusal or the timeout is already saved on the payment
+                    $resultMessage = $e->getMessage();
+                }
+            } elseif ($paymentStatus === PaymentStatus::NAMES[PaymentStatus::PAYMENT_FAILURE]) {
+                try {
+                    // the post says only "failed": Parapos is asked why (`response_code`, the bank's text)
+                    $service->checkStatus();
+                } catch (ParaposException) {
+                    // the reason stays unknown; the signed post is enough to fail the payment
+                }
+
+                if ($payment->getAttribute('status') === PaymentStatus::PAYMENT_PENDING) {
+                    $payment->status = PaymentStatus::PAYMENT_FAILURE;
+                }
             }
-        } elseif ($paymentStatus === PaymentStatus::NAMES[PaymentStatus::PAYMENT_FAILURE]) {
-            $payment->status = PaymentStatus::PAYMENT_FAILURE;
-        }
-        // any other status: Parapos could not read the bank's answer; the payment stays as it is and the webhook settles it
+            // any other status: Parapos could not read the bank's answer; the payment stays as it is and the webhook settles it
 
-        foreach ($this->responseMiddlewares() as $middlewareClass) {
-            $middleware = new $middlewareClass;
-
-            if (! $middleware instanceof VerifyResponseMiddlewareInterface) {
-                throw new VerifyResponseMiddlewareShouldBeImplemented;
+            // paid, but not by this call: the webhook settled it while provision was answered, and ran the steps
+            if ($payment->getAttribute('status') !== PaymentStatus::PAYMENT_SUCCESS || $service->paidNow) {
+                $this->runResponseMiddlewares($request, $payment);
             }
 
-            $middleware($request, $payment);
+            $payment->save();
         }
-
-        $payment->save();
 
         $finalResultCode = match ($payment->status) {
             PaymentStatus::PAYMENT_SUCCESS, PaymentStatus::PAYMENT_POST_AUTH_PENDING => 'OK',
@@ -75,7 +85,9 @@ class HandleResponseAction
             'id' => $payment->id,
             'hash' => $payment->response_hash,
             'result_code' => $finalResultCode,
+            'status' => (int) $payment->getAttribute('status'),
             'result_message' => $payment->result_message ?? $resultMessage,
+            'response_code' => $payment->response_code,
             'return_url' => $this->returnUrl($payment, $finalResultCode),
         ]);
     }
@@ -87,7 +99,6 @@ class HandleResponseAction
         /** @var Model $payment */
         $payment = $model::query()
             ->where('response_hash', $hash)
-            ->where('status', PaymentStatus::PAYMENT_PENDING)
             ->firstOrFail();
 
         return $payment;
@@ -110,17 +121,6 @@ class HandleResponseAction
         $model = config('parapos.model', Payment::class);
 
         return $model;
-    }
-
-    /**
-     * @return array<int, class-string>
-     */
-    protected function responseMiddlewares(): array
-    {
-        /** @var array<int, class-string> $middlewares */
-        $middlewares = config('parapos.response_middlewares', []);
-
-        return $middlewares;
     }
 
     /**

@@ -51,17 +51,32 @@ it('keeps a charge nobody answered as a timeout and does not show success', func
 
 });
 
-it('fails a payment whose 3D Secure failed, without a call', function () {
+it('fails a payment whose 3D Secure failed and asks Parapos why', function () {
 
-    $parapos = fakeParapos();
+    $parapos = fakeParapos([[200, ['payment_status' => 'FAILURE', 'error' => ['code' => 'timeout_error', 'source' => 'PARAPOS']]]]);
+    $payment = pendingPayment();
+
+    $this->post('/parapos/response/'.$payment->response_hash, returnPost($payment, 'FAILURE'))
+        ->assertOk()
+        ->assertSee('"result_code":"FAIL"', false)
+        ->assertSee('"response_code":"PARAPOS:timeout_error"', false);
+
+    expect(array_column(sent($parapos), 'method'))->toBe(['GET'])
+        ->and((int) $payment->fresh()->status)->toBe(PaymentStatus::PAYMENT_FAILURE)
+        ->and($payment->fresh()->response_code)->toBe('PARAPOS:timeout_error');
+
+});
+
+it('fails the payment on the signed post alone when Parapos cannot say why', function () {
+
+    fakeParapos([[500, []]]);
     $payment = pendingPayment();
 
     $this->post('/parapos/response/'.$payment->response_hash, returnPost($payment, 'FAILURE'))
         ->assertOk()
         ->assertSee('"result_code":"FAIL"', false);
 
-    expect(sent($parapos))->toBe([])
-        ->and((int) $payment->fresh()->status)->toBe(PaymentStatus::PAYMENT_FAILURE);
+    expect((int) $payment->fresh()->status)->toBe(PaymentStatus::PAYMENT_FAILURE);
 
 });
 
@@ -96,14 +111,23 @@ it('refuses a post it cannot trust and changes nothing', function (Closure $forg
     'a valid post of another payment' => [fn ($payment) => returnPost(pendingPayment(['parapos_id' => 'another-payment']), 'PROVISION_PENDING')],
 ]);
 
-it('answers a return for a payment that is no longer pending with not found', function () {
+it('shows where a settled payment stands when the return comes late or again, without charging', function (int $status, string $result) {
 
-    fakeParapos();
-    $payment = pendingPayment(['status' => PaymentStatus::PAYMENT_SUCCESS]);
+    $parapos = fakeParapos();
+    $payment = pendingPayment(['status' => $status]);
 
-    $this->post('/parapos/response/'.$payment->response_hash, returnPost($payment, 'PROVISION_PENDING'))->assertNotFound();
+    $this->post('/parapos/response/'.$payment->response_hash, returnPost($payment, 'PROVISION_PENDING'))
+        ->assertOk()
+        ->assertSee('"result_code":"'.$result.'"', false);
 
-});
+    expect(sent($parapos))->toBe([])
+        ->and((int) $payment->fresh()->status)->toBe($status);
+
+})->with([
+    'paid meanwhile (the webhook came first)' => [PaymentStatus::PAYMENT_SUCCESS, 'OK'],
+    'failed meanwhile' => [PaymentStatus::PAYMENT_FAILURE, 'FAIL'],
+    'still unknown' => [PaymentStatus::PAYMENT_TIMEOUT, 'FAIL'],
+]);
 
 it('gives the whole-tab case the configured return address with the payment filled in', function () {
 

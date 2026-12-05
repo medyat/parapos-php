@@ -28,6 +28,9 @@ final class PaymentService extends Service
 
     public Model $payment;
 
+    /** Whether a call of this instance moved the payment to paid: the return route and the webhook may both learn it, one of them did it */
+    public bool $paidNow = false;
+
     /**
      * Create the local payment row, or pick up a pending one by its id
      */
@@ -253,8 +256,23 @@ final class PaymentService extends Service
         }
 
         $payment = $this->payment();
-        $payment->status = $status;
-        $message = $body['provider_error_message'] ?? $body['detail'] ?? null;
+
+        if ($status === PaymentStatus::PAYMENT_SUCCESS) {
+            // written with a condition, so that of two requests saving "paid" at once exactly one sees it change
+            $this->paidNow = $payment->newQuery()->whereKey($payment->getKey())->where('status', '!=', $status)->update(['status' => $status]) === 1;
+            $payment->setAttribute('status', $status)->syncOriginalAttribute('status');
+        } else {
+            $payment->status = $status;
+        }
+
+        $error = is_array($body['error'] ?? null) ? $body['error'] : [];
+
+        // who failed the payment and its code ("PROVIDER:51", "PARAPOS:timeout_error"): tells a bank's refusal from a bank never reached
+        if (is_string($error['source'] ?? null)) {
+            $payment->response_code = mb_substr($error['source'].':'.(is_scalar($error['code'] ?? null) ? $error['code'] : ''), 0, 255);
+        }
+
+        $message = $body['provider_error_message'] ?? $body['detail'] ?? $error['text'] ?? null;
 
         if (is_string($message)) {
             $payment->result_message = mb_substr($message, 0, 255);

@@ -12,9 +12,10 @@ uses(TestCase::class)->in(__DIR__);
 
 /**
  * A Parapos bound in the container whose HTTP client answers from a list, in order, and records what was sent.
- * An answer is [http status, body]; a Throwable is thrown instead (nobody answered).
+ * An answer is [http status, body]; a Throwable is thrown instead (nobody answered); a Closure runs when the call is
+ * made and gives the answer (something else happens while Parapos is asked).
  *
- * @param  array<int, array{0: int, 1: array<string, mixed>}|Throwable>  $answers
+ * @param  array<int, array{0: int, 1: array<string, mixed>}|Throwable|Closure>  $answers
  * @param  array<string, mixed>  $config
  */
 function fakeParapos(array $answers = [], array $config = []): Parapos
@@ -25,6 +26,10 @@ function fakeParapos(array $answers = [], array $config = []): Parapos
     $http->shouldReceive('call')->andReturnUsing(function ($payment, $uri, $method, $headers, $params = []) use ($http, &$answers) {
         $http->sent[] = ['uri' => $uri, 'method' => $method, 'params' => $params];
         $answer = array_shift($answers) ?? [200, []];
+
+        if ($answer instanceof Closure) {
+            $answer = $answer();
+        }
 
         if ($answer instanceof Throwable) {
             throw $answer;

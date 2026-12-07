@@ -39,6 +39,10 @@ One webhook address receives the events of test and live keys alike; each says i
 drops an event of the other environment than its own key's (`pp_test_…` or `pp_live_…`), so a test payment never
 touches a live order. An app that handles webhooks itself must do the same.
 
+Parapos does not keep test data: a payment made with a test key is deleted 30 days after it was made (a later call
+about it answers `not_found`), and a card saved with a test key stops working 30 days after it was saved
+(`card_token_invalid`). Live payments and cards are not affected.
+
 ## A payment, step by step
 
 ```php

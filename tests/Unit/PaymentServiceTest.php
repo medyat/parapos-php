@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Facades\Schema;
 use MedyaT\Parapos\Contracts\PaymentStatus;
 use MedyaT\Parapos\Exceptions\NoPaymentDefined;
 use MedyaT\Parapos\Exceptions\ParaposException;
@@ -317,5 +318,18 @@ it('keeps no token for a payment that saved no card', function () {
     $parapos->payment()->forPayment($payment)->provision();
 
     expect($payment->fresh()->card_token)->toBeNull();
+
+});
+
+it('still saves the status when the application\'s own payments table has no card_token column', function () {
+
+    Schema::dropColumns('payments', ['card_token']);
+    $payment = pendingPayment();
+    $parapos = fakeParapos([[200, ['payment_id' => PARAPOS_ID, 'payment_status' => 'CANCELED', 'card_token' => 'card_'.str_repeat('a', 26)]]]);
+
+    // seen on 2026-12-10: the save failed on the missing column and took the payment's status with it
+    $parapos->payment()->forPayment($payment)->provision();
+
+    expect((int) $payment->fresh()->status)->toBe(PaymentStatus::PAYMENT_CANCELED);
 
 });

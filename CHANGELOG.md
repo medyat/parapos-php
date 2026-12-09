@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [5.5.0] - 2026-12-10
+### Changed
+- Parapos now gives a card-saving payment's reservation back itself (a `save_card` pre-authorisation ends
+  `PAYMENT_CANCELED` with its `card_token`), so the application no longer calls `cancel()` after saving a card. The
+  result page of the return route says `OK` for such a payment; a cancelled payment without a token stays `FAIL`.
+  A payment that still ends `PAYMENT_POST_AUTH_PENDING` is one whose release failed: `cancel()` it as before.
+
+### Fixed
+- A `payments` table of the application's own without the `card_token` column no longer fails the save of an answer
+  that carries a token (5.4.0 lost the payment's status with it): the token is then not kept, the status is.
+
 ## [5.4.0] - 2026-12-10
 ### Added
 - The payment row keeps a saved card's token: `card_token` (`card_…`), filled from `payment/provision`'s answer, from

@@ -298,7 +298,9 @@ final class PaymentService extends Service
 
         // a saved card's token (`card_…`), from provision's answer, the read or the webhook, whichever comes first; an
         // answer without one (a cancel) leaves it
-        if (is_string($body['card_token'] ?? null) && str_starts_with($body['card_token'], 'card_')) {
+        // a table of the application's own may lack the column: then the token is not kept, and the status still is
+        if (is_string($body['card_token'] ?? null) && str_starts_with($body['card_token'], 'card_')
+            && $payment->getConnection()->getSchemaBuilder()->hasColumn($payment->getTable(), 'card_token')) {
             $payment->card_token = $body['card_token'];
         }
 

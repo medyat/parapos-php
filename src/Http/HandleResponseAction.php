@@ -76,8 +76,10 @@ class HandleResponseAction
             $payment->save();
         }
 
-        $finalResultCode = match ($payment->status) {
-            PaymentStatus::PAYMENT_SUCCESS, PaymentStatus::PAYMENT_POST_AUTH_PENDING => 'OK',
+        $finalResultCode = match (true) {
+            in_array($payment->status, [PaymentStatus::PAYMENT_SUCCESS, PaymentStatus::PAYMENT_POST_AUTH_PENDING], true) => 'OK',
+            // a payment that only saved a card: Parapos gave its reservation back, and the card is what was asked for
+            $payment->status === PaymentStatus::PAYMENT_CANCELED && filled($payment->card_token) => 'OK',
             default => 'FAIL',
         };
 

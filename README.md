@@ -235,14 +235,15 @@ For the rest of a payment's life, open `/demo/payment/{id}?do=check|provision|ca
 `three_d_secure: false`, "Keep the card" with `save_card`, and a kept card's `card_…` token pays without the vault step.
 
 A card is saved only through a pre-authorisation with 3D Secure: tick "Pre-authorisation" and "Keep the card" for 1.00
-(not "Without 3D Secure"), then cancel the payment (`?do=cancel`); the token stays. A `save_card` sale, or one without
+(not "Without 3D Secure"). Such a payment only saves the card: Parapos gives the reservation back itself, so it ends
+`PAYMENT_CANCELED` with the token on it, and the result page says `OK`. If it ends `PAYMENT_POST_AUTH_PENDING` the
+release failed: `cancel()` gives it back; the token stays either way. A `save_card` sale, or one without
 3D Secure, answers `card_save_needs_pre_auth`. A card a provider
 account keeps pays only with `three_d_secure: false`, at the account that saved it.
 
 The saved card's token is on the payment row once the customer is back from 3D Secure: `$payment->card_token`
 (`card_…`), kept from `payment/provision`'s answer, `checkStatus()` or the webhook, whichever comes first. Read it in a
-response middleware, store it with your customer (with the card's first 8 digits and last 4, which `pay()` needs), and
-cancel the 1.00 payment. An application that owns its `payments` table adds the nullable `card_token` column itself.
+response middleware and store it with your customer (with the card's first 8 digits and last 4, which `pay()` needs). An application that owns its `payments` table adds the nullable `card_token` column itself.
 
 A saved card starts valid. Refused payments make it invalid (one refusal that says the card is gone, or five
 others in a row); a payment with it then answers `saved_card_invalid`, for good: the customer saves the card again and you get a new token. `payment/pay` says the

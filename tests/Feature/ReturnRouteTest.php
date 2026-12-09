@@ -24,6 +24,21 @@ it('charges a payment that passed 3D Secure and shows the result', function () {
 
 });
 
+it('shows a saved card as a good result although its reservation was given back', function (?string $token, string $result) {
+
+    // a payment that only saves a card: Parapos reserves, saves and gives the reservation back, so it ends CANCELED
+    fakeParapos([[200, ['payment_status' => 'CANCELED', 'card_token' => $token]]]);
+    $payment = pendingPayment();
+
+    $this->post('/parapos/response/'.$payment->response_hash, returnPost($payment, 'PROVISION_PENDING'))
+        ->assertOk()
+        ->assertSee('"result_code":"'.$result.'"', false);
+
+    expect((int) $payment->fresh()->status)->toBe(PaymentStatus::PAYMENT_CANCELED)
+        ->and($payment->fresh()->card_token)->toBe($token);
+
+})->with([['card_'.str_repeat('a', 26), 'OK'], 'the card could not be saved' => [null, 'FAIL']]);
+
 it('shows the bank\'s words when the charge is refused', function () {
 
     fakeParapos([[402, ['type' => 'urn:parapos:problem:card_declined', 'title' => 'The card was declined.', 'status' => 402, 'payment_status' => 'FAILURE', 'provider_error_message' => 'Yetersiz bakiye']]]);

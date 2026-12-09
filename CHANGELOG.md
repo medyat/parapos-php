@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [5.4.0] - 2026-12-10
+### Added
+- The payment row keeps a saved card's token: `card_token` (`card_…`), filled from `payment/provision`'s answer, from
+  `checkStatus()` or from the webhook, whichever comes first. The bundled return route calls `provision()` itself and
+  drops its answer, so until now an application had no way to read the token of a card it saved with `save_card`.
+  Read it in a response middleware or after the webhook: `$payment->card_token`.
+
+### Upgrade
+- A new migration adds the nullable column `payments.card_token`: run `php artisan migrate`. An application that owns
+  its table (`load_migrations: false`, or a published migration) adds the column itself (`string`, nullable, 31
+  characters or more) before it saves or pays with a saved card: without it, saving such a payment's answer fails.
+
 ## [5.3.0] - 2026-12-06
 ### Added
 - `Parapos::webhook()->set($url, replace: false)` asks Parapos's new `webhook/set`: it sets where `payment.updated`

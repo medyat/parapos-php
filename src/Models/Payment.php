@@ -23,6 +23,7 @@ use MedyaT\Parapos\Contracts\PaymentStatus;
  * @property string $currency_code
  * @property string $last_four
  * @property ?string $card_code
+ * @property ?string $card_token the saved card (`card_…`) this payment saved or paid with
  * @property int $is_foreign_card
  * @property int $installment
  * @property string $ratio

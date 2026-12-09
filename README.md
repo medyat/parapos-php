@@ -239,6 +239,11 @@ A card is saved only through a pre-authorisation with 3D Secure: tick "Pre-autho
 3D Secure, answers `card_save_needs_pre_auth`. A card a provider
 account keeps pays only with `three_d_secure: false`, at the account that saved it.
 
+The saved card's token is on the payment row once the customer is back from 3D Secure: `$payment->card_token`
+(`card_…`), kept from `payment/provision`'s answer, `checkStatus()` or the webhook, whichever comes first. Read it in a
+response middleware, store it with your customer (with the card's first 8 digits and last 4, which `pay()` needs), and
+cancel the 1.00 payment. An application that owns its `payments` table adds the nullable `card_token` column itself.
+
 A saved card starts valid. Refused payments make it invalid (one refusal that says the card is gone, or five
 others in a row); a payment with it then answers `saved_card_invalid`, for good: the customer saves the card again and you get a new token. `payment/pay` says the
 card's status after each charge with it as `card_status`, in its answer and in a refusal's error body.

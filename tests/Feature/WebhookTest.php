@@ -94,3 +94,14 @@ it('ignores an event of the other environment, since one address receives both',
     'a live event at a test key' => ['pp_test_'.str_repeat('a', 32), 'PRODUCTION', PaymentStatus::PAYMENT_PENDING],
     'its own environment' => ['pp_test_'.str_repeat('a', 32), 'TEST', PaymentStatus::PAYMENT_SUCCESS],
 ]);
+
+it('saves the saved card\'s token a webhook carries, for a provision answer that never arrived', function () {
+
+    $payment = pendingPayment(['status' => PaymentStatus::PAYMENT_TIMEOUT]);
+    $token = 'card_'.str_repeat('a', 26);
+
+    deliver(['payment_id' => $payment->parapos_id, 'payment_status' => 'POST_AUTH_PENDING', 'card_token' => $token])->assertNoContent();
+
+    expect($payment->fresh()->card_token)->toBe($token);
+
+});

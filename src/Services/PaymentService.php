@@ -296,6 +296,12 @@ final class PaymentService extends Service
             $payment->result_message = mb_substr($message, 0, 255);
         }
 
+        // a saved card's token (`card_…`), from provision's answer, the read or the webhook, whichever comes first; an
+        // answer without one (a cancel) leaves it
+        if (is_string($body['card_token'] ?? null) && str_starts_with($body['card_token'], 'card_')) {
+            $payment->card_token = $body['card_token'];
+        }
+
         $payment->save();
     }
 

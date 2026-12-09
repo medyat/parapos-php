@@ -288,3 +288,34 @@ it('says which address is in the way, and replaces it only when asked', function
     expect(sent($parapos)[1]['params'])->toBe(['url' => 'https://shop.test/parapos/webhook', 'replace' => true]);
 
 });
+
+it('keeps a saved card\'s token on the payment, and a later answer without one leaves it', function () {
+
+    $token = 'card_'.str_repeat('a', 26);
+    $payment = pendingPayment();
+    $parapos = fakeParapos([
+        [200, ['payment_id' => PARAPOS_ID, 'payment_status' => 'POST_AUTH_PENDING', 'card_token' => $token]],
+        [200, ['payment_id' => PARAPOS_ID, 'payment_status' => 'CANCELED', 'refund_status' => 'FULLY_CANCELED']],
+    ]);
+
+    // the bundled return route calls provision() and drops its answer: the row is where the application finds the token
+    $parapos->payment()->forPayment($payment)->provision();
+
+    expect($payment->fresh()->card_token)->toBe($token);
+
+    $parapos->payment()->forPayment($payment)->cancel();
+
+    expect($payment->fresh()->card_token)->toBe($token);
+
+});
+
+it('keeps no token for a payment that saved no card', function () {
+
+    $payment = pendingPayment();
+    $parapos = fakeParapos([[200, ['payment_id' => PARAPOS_ID, 'payment_status' => 'SUCCESS', 'card_token' => null]]]);
+
+    $parapos->payment()->forPayment($payment)->provision();
+
+    expect($payment->fresh()->card_token)->toBeNull();
+
+});

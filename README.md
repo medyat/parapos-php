@@ -234,6 +234,19 @@ For the rest of a payment's life, open `/demo/payment/{id}?do=check|provision|ca
 `DEMO_SELLERS` (comma-separated); `PARAPOS_WEBHOOK_SECRET` lets the shop take Parapos's webhook. "Without 3D Secure" pays with
 `three_d_secure: false`, "Keep the card" with `save_card`, and a kept card's `card_…` token pays without the vault step.
 
+A card is saved only through a pre-authorisation with 3D Secure: tick "Pre-authorisation" and "Keep the card" for 1.00
+(not "Without 3D Secure"), then cancel the payment (`?do=cancel`); the token stays. A `save_card` sale, or one without
+3D Secure, answers `card_save_needs_pre_auth`. A card a provider
+account keeps pays only with `three_d_secure: false`, at the account that saved it.
+
+A saved card starts valid. Refused payments make it invalid (one refusal that says the card is gone, or five
+others in a row); a payment with it then answers `saved_card_invalid`, for good: the customer saves the card again and you get a new token. `payment/pay` says the
+card's status after each charge with it as `card_status`, in its answer and in a refusal's error body.
+
+With a live key both need Parapos's approval for the merchant: `save_card` answers `card_save_not_allowed` until card
+saving is allowed, and `three_d_secure: false` answers `non_secure_not_allowed` without a limit for the payment's
+currency or above it (per payment, and per day and month where set). A test key has no such limits.
+
 🧹 Keep a modern codebase with **Pint**:
 ```bash
 composer lint

@@ -27,7 +27,7 @@
     <label><input type="checkbox" id="pre_auth" style="width:auto"> Pre-authorisation (capture later)</label>
     <label><input type="checkbox" id="marketplace" style="width:auto"> Marketplace: split between the two sellers of DEMO_SELLERS</label>
     <label><input type="checkbox" id="non_secure" style="width:auto"> Without 3D Secure (the account must allow it)</label>
-    <label><input type="checkbox" id="save_card" style="width:auto"> Keep the card (the answer names its <code>card_…</code> token)</label>
+    <label><input type="checkbox" id="save_card" style="width:auto"> Keep the card: a pre-authorisation with 3D Secure (<code>?do=provision</code> then names its <code>card_…</code> token)</label>
     <label for="saved">Pay with a kept card: its <code>card_…</code> token (the number above is then used for its BIN and last 4 only)</label><input id="saved" autocomplete="off">
     <button>Pay</button>
 </form>
@@ -68,6 +68,10 @@
     for (const id of ['number', 'amount', 'pre_auth', 'marketplace']) {
         document.getElementById(id).addEventListener('input', () => { clearTimeout(waiting); waiting = setTimeout(offers, 400) })
     }
+    // a card is kept only by a pre-authorisation with 3D Secure (card_save_needs_pre_auth otherwise): the boxes follow each other
+    const box = (id) => document.getElementById(id)
+    box('save_card').addEventListener('change', () => { if (box('save_card').checked) { box('pre_auth').checked = true; box('non_secure').checked = false; offers() } })
+    for (const id of ['pre_auth', 'non_secure']) box(id).addEventListener('change', () => { if (!box('pre_auth').checked || box('non_secure').checked) box('save_card').checked = false })
     offers()
 
     document.getElementById('shop').addEventListener('submit', async (event) => {
